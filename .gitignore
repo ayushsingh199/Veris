@@ -12,6 +12,9 @@ venv/
 # Environment variables
 .env
 
+# Evaluation run artifacts (generated at runtime)
+/artifacts/
+
 # Testing & coverage
 .pytest_cache/
 .coverage

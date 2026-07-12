@@ -2,12 +2,12 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 4 — multi-provider LLM architecture and golden dataset.
-> Phase 1 laid down project infrastructure; Phase 2 added versioned prompt
-> storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
-> Phase 4 refactored the LLM layer into a provider registry/factory
-> (OpenAI, Anthropic-stub, Mock) and added a ~100-record hand-curated
-> golden dataset. No evaluation engine or regression detection logic
+> **Status:** Phase 5 — generic evaluation engine. Phase 1 laid down project
+> infrastructure; Phase 2 added versioned prompt storage; Phase 3 added an
+> LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
+> provider registry/factory and a hand-curated golden dataset; Phase 5
+> adds a task-agnostic `EvaluationRunner` with a pluggable metric system
+> and artifact persistence. No regression detection or reporting logic
 > exists yet.
 
 ## Requirements
@@ -70,6 +70,8 @@ Call `configure_logging()` once at process start-up. Output format
 │   └── v2.yaml
 ├── golden_dataset/               # Versioned golden dataset JSON files (data)
 │   └── v1.json                     # ~100 hand-authored email records
+├── artifacts/                     # Evaluation run output (git-ignored, created at runtime)
+│   └── <run_id>/                     # predictions.json, metrics.json, summary.json, metadata.json, logs.txt
 ├── src/veris/                    # Application package
 │   ├── config.py                   # Environment-driven settings
 │   ├── logging_config.py           # Logging setup
@@ -88,21 +90,37 @@ Call `configure_logging()` once at process start-up. Output format
 │   │   ├── validator.py                 # GoldenDatasetValidator (cross-record checks)
 │   │   ├── statistics.py                 # compute_statistics(), health score
 │   │   └── loader.py                      # GoldenDatasetLoader (cache, filter, sample)
-│   └── llm/                          # LLM abstraction + email classifier
-│       ├── base.py                     # LLMClient interface (port), CompletionRequest/Response
-│       ├── registry.py                  # Provider name -> LLMClient class registry
-│       ├── factory.py                    # LLMFactory (the only way to construct a provider)
-│       ├── providers/                     # Provider implementations (self-registering)
-│       │   ├── openai.py                    # OpenAIProvider (only file importing `openai`)
-│       │   ├── mock.py                        # MockProvider (deterministic, zero deps)
-│       │   └── anthropic.py                    # AnthropicProvider (registered scaffold)
-│       ├── models.py                   # EmailInput, ClassificationResult, ClassificationSchema
-│       ├── exceptions.py               # ProviderError, LLMTimeoutError, RetryLimitExceeded, ...
-│       ├── config.py                    # LLMSettings (provider, model, retries, pricing, ...)
-│       ├── pricing.py                    # ModelPricing, calculate_cost()
-│       ├── tokenizer.py                   # Pre-flight token estimation (no external calls)
-│       ├── retry.py                        # RetryPolicy (exponential backoff)
-│       └── classifier.py                     # CustomerSupportClassifier (application service)
+│   ├── llm/                          # LLM abstraction + email classifier
+│   │   ├── base.py                     # LLMClient interface (port), CompletionRequest/Response
+│   │   ├── registry.py                  # Provider name -> LLMClient class registry
+│   │   ├── factory.py                    # LLMFactory (the only way to construct a provider)
+│   │   ├── providers/                     # Provider implementations (self-registering)
+│   │   │   ├── openai.py                    # OpenAIProvider (only file importing `openai`)
+│   │   │   ├── mock.py                        # MockProvider (deterministic, zero deps)
+│   │   │   └── anthropic.py                    # AnthropicProvider (registered scaffold)
+│   │   ├── models.py                   # EmailInput, ClassificationResult, ClassificationSchema
+│   │   ├── exceptions.py               # ProviderError, LLMTimeoutError, RetryLimitExceeded, ...
+│   │   ├── config.py                    # LLMSettings (provider, model, retries, pricing, ...)
+│   │   ├── pricing.py                    # ModelPricing, calculate_cost()
+│   │   ├── tokenizer.py                   # Pre-flight token estimation (no external calls)
+│   │   ├── retry.py                        # RetryPolicy (exponential backoff)
+│   │   └── classifier.py                     # CustomerSupportClassifier (application service)
+│   └── evaluation/                   # Generic evaluation engine (code)
+│       ├── models.py                    # EvaluationTask, PredictionRecord
+│       ├── results.py                    # MetricResult, EvaluationSummary, EvaluationResult, ArtifactManifest
+│       ├── exceptions.py                 # Domain error hierarchy
+│       ├── task_handler.py                # TaskHandler interface (port) — makes the engine task-agnostic
+│       ├── task_registry.py                # Task name -> TaskHandler registry
+│       ├── tasks/
+│       │   └── email_classification.py       # EmailClassificationTaskHandler (only task-specific file)
+│       ├── metrics/                        # Pluggable metric system
+│       │   ├── base.py                        # Metric interface (port)
+│       │   ├── registry.py                     # Metric name -> Metric class registry
+│       │   └── {accuracy,category_accuracy,latency,token_usage,cost,summary_judge}.py
+│       ├── execution.py                      # PredictionExecutor (concurrency, batching, cancellation)
+│       ├── artifacts.py                       # ArtifactRepository (port) + FileSystemArtifactRepository
+│       ├── repository.py                       # RunRepository, EvaluationRepository (ports, no impl yet)
+│       └── runner.py                             # EvaluationRunner (orchestrates all of the above)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
 ├── Dockerfile                     # Multi-stage, uv-based image
@@ -435,6 +453,170 @@ Two layers, same shape as prompts:
 Malformed JSON and files that aren't a JSON array raise
 `DatasetParsingError`; a missing directory or unknown id raises
 `DatasetNotFoundError`; duplicate ids raise `DuplicateRecordError`.
+
+## Evaluation engine
+
+`src/veris/evaluation/` runs any registered evaluation task against its
+dataset, scores it with pluggable metrics, and writes the result to disk —
+without ever importing anything specific to email classification. It's the
+same clean-architecture discipline as `prompts/` and `golden_dataset/`,
+applied one layer up: prompts and datasets are *versioned data*; this is
+the *orchestration* that consumes them.
+
+### Why the engine is task-agnostic, not just in theory
+
+`EvaluationRunner`, every `Metric`, and the result models (`PredictionRecord`,
+`MetricResult`, ...) only ever touch plain `dict[str, Any]` for a
+prediction's input/expected/actual fields — never a concrete type like
+`EmailRecord` or `ClassificationSchema`. The one place task-specific
+knowledge is allowed to exist is behind the `TaskHandler` port:
+
+```
+EvaluationRunner  →  TaskHandler (interface)  ←  EmailClassificationTaskHandler
+   (loads task,         (load_dataset,               (only file in the engine
+    prompt, provider;    record_id,                    that imports EmailRecord,
+    delegates dataset     expected_output,               ClassificationSchema,
+    + request-building     build_request)                 or golden_dataset)
+    to the handler)
+```
+
+This mirrors the provider registry from Phase 4 exactly: `TaskHandler`
+implementations self-register into `task_registry.py` by name, so a future
+`SqlGenerationTaskHandler` or `RagTaskHandler` is a new file plus one
+`register_task_handler()` call — `runner.py`, every `Metric`, and the
+result models never change. As proof, `tests/evaluation/` exercises the
+runner and executor almost entirely through `FakeTaskHandler`, a test
+double with a schema that has nothing to do with email — only one test
+(`test_run_with_real_email_classification_task`) touches the real task.
+
+### EvaluationTask
+
+```python
+from veris.evaluation import EvaluationTask
+
+task = EvaluationTask(
+    task_name="email_classification",  # registered TaskHandler name
+    description="Baseline v2 prompt against gpt-4o-mini",
+    prompt_version=None,     # None = latest; or pin e.g. "v2"
+    dataset_version=None,    # None = all records; or pin e.g. "v1"
+    provider="mock",         # registered LLMFactory provider name
+    model="gpt-4o-mini",     # model under test — independent of the prompt's own model_name
+    metrics=["accuracy", "category_accuracy", "latency", "cost"],
+    configuration={},        # free-form, e.g. {"judge_model": "gpt-4o"} for summary_judge
+)
+```
+
+`model` is deliberately separate from the prompt's `model_name` — the
+prompt supplies `temperature`/`max_tokens`/few-shot examples (what's being
+tuned), while `EvaluationTask.model` says which model this run is testing,
+so the same prompt can be evaluated against multiple models without
+editing the prompt file.
+
+### EvaluationRunner
+
+```python
+from veris.evaluation import EvaluationRunner
+
+runner = EvaluationRunner()  # defaults: LLMFactory(), default PromptLoader, FileSystemArtifactRepository()
+result = await runner.run(task, concurrency=5, batch_size=20)
+
+result.summary.total_records          # dataset size processed
+result.summary.successful_predictions
+result.summary.metrics                # list[MetricResult]
+```
+
+`run()` does, in order: resolve the `TaskHandler` from `task.task_name`;
+load the prompt (pinned version or latest); load the dataset via the
+handler; build the LLM provider via `LLMFactory(...).create(task.provider)`;
+execute predictions through `PredictionExecutor`; compute every metric in
+`task.metrics`; write artifacts. Setup failures (unknown task, missing
+prompt, missing dataset, unregistered provider) raise immediately and
+loudly — there's no partial result to salvage. Per-record prediction
+failures and per-metric failures do **not** abort the run: a broken
+record becomes a `PredictionRecord` with `error` set, and a broken/misspelled
+metric is logged and skipped, so one problem never costs you the whole run.
+
+`PredictionExecutor` (used internally, independently testable) owns
+concurrency and batching: `concurrency` bounds in-flight LLM calls via an
+`asyncio.Semaphore`; `batch_size` chunks the dataset so `asyncio.gather` is
+never handed the whole dataset at once. An optional `cancellation_event`
+is checked between batches — set it externally and the run stops early,
+still returning and persisting whatever predictions completed. A genuine
+`asyncio.CancelledError` (e.g. the run's own task being cancelled) is
+logged and re-raised, never swallowed.
+
+### Metric plugins
+
+```python
+from veris.evaluation.metrics.base import Metric
+from veris.evaluation.metrics.registry import register_metric
+
+class MyMetric(Metric):
+    name = "my_metric"
+    async def evaluate(self, predictions, *, task):
+        ...
+        return MetricResult(metric_name=self.name, value=..., details={...})
+
+register_metric("my_metric", MyMetric)
+```
+
+Every metric receives the same constructor shape (`Metric(llm_client=...)`)
+so the runner can build any registered metric generically — most ignore
+`llm_client`; `SummaryJudgeMetric` uses it to call the LLM as a judge,
+reusing the exact client the run already built (so it runs against
+`MockProvider` in every test, never a real API).
+
+| Metric | What it measures |
+|---|---|
+| `AccuracyMetric` | Generic exact-match rate: every key in `expected_output` must equal `actual_output`. Works for any task with exactly-matchable outputs (SQL, labels, ...). |
+| `CategoryAccuracyMetric` | Classification-specific: matches only the `category` key (ignores free-text fields like a summary), with a per-category breakdown. |
+| `LatencyMetric` | Average/min/max/p95 request latency in milliseconds. |
+| `TokenUsageMetric` | Total/average input, output, and total tokens. |
+| `CostMetric` | Total/average estimated USD cost. |
+| `SummaryJudgeMetric` | LLM-as-judge: scores predicted vs. expected summary similarity 0–10, normalized to `[0, 1]`, averaged across judged predictions. |
+
+Adding a metric is exactly one new class plus one `register_metric()` call
+— `runner.py` and every other metric are untouched.
+
+### Artifacts
+
+Every run writes `artifacts/<run_id>/`:
+
+| File | Contents |
+|---|---|
+| `predictions.json` | Every `PredictionRecord` (input, expected/actual output, tokens, cost, latency, error). |
+| `metrics.json` | Every `MetricResult`. |
+| `summary.json` | The `EvaluationSummary` (counts, timing, metrics). |
+| `metadata.json` | The `EvaluationTask` that was run. |
+| `logs.txt` | Human-readable progress lines from the run. |
+| `manifest.json` | An `ArtifactManifest` — run id, directory, and the logical name → filename map above. |
+
+Writing goes through the `ArtifactRepository` port (`artifacts.py`);
+`FileSystemArtifactRepository` is today's only implementation. A future
+report generator should read these files back via the repository rather
+than recomputing anything from `EvaluationResult` directly — the artifacts
+*are* the source of truth for a completed run.
+
+### Storage interfaces (no implementation yet)
+
+`repository.py` defines `RunRepository` (run metadata/history) and
+`EvaluationRepository` (full results, for future cross-run comparison and
+regression detection) as pure abstract interfaces — deliberately not
+backed by SQLite or anything else yet. `tests/evaluation/test_repository.py`
+proves both are fully implementable by defining a minimal in-memory
+adapter for each. When persistent storage is needed, it's a new adapter
+class, not a change to the runner or these interfaces.
+
+### Adding a new evaluation task
+
+1. Define a Pydantic `response_schema` for what the LLM must produce (like `ClassificationSchema`).
+2. Implement `TaskHandler` in a new `tasks/my_task.py`: `load_dataset`,
+   `record_id`, `expected_output`, `build_request`.
+3. Call `register_task_handler("my_task", MyTaskHandler())` at the bottom of that file.
+4. Import it from `tasks/__init__.py`.
+5. Run it: `EvaluationTask(task_name="my_task", ..., metrics=["accuracy", "latency"])`.
+
+No change to `runner.py`, `execution.py`, `artifacts.py`, or any existing metric.
 
 ## Docker
 

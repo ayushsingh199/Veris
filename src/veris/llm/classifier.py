@@ -22,6 +22,30 @@ from veris.prompts.models import PromptConfig
 _LOGGER = logging.getLogger(__name__)
 
 
+def build_classification_user_prompt(prompt: PromptConfig, email_text: str) -> str:
+    """Build the user-turn prompt for email classification, embedding few-shot examples.
+
+    Shared between `CustomerSupportClassifier` and the `email_classification`
+    evaluation task handler, so both exercise identical prompt formatting.
+
+    Args:
+        prompt: The prompt configuration providing few-shot examples.
+        email_text: The raw email body to classify.
+
+    Returns:
+        The formatted user prompt string.
+    """
+    sections: list[str] = []
+    if prompt.few_shot_examples:
+        examples = "\n\n".join(
+            f"Email:\n{example.input}\nCategory: {example.output}"
+            for example in prompt.few_shot_examples
+        )
+        sections.append(f"Examples:\n\n{examples}")
+    sections.append(f"Email:\n{email_text}")
+    return "\n\n".join(sections)
+
+
 class CustomerSupportClassifier:
     """Classifies customer support emails via an injected `LLMClient` and `PromptLoader`."""
 
@@ -68,7 +92,7 @@ class CustomerSupportClassifier:
             InvalidLLMResponse: If the LLM response fails validation.
         """
         prompt = self._load_prompt()
-        user_prompt = self._build_user_prompt(prompt, email)
+        user_prompt = build_classification_user_prompt(prompt, email.email_text)
 
         estimated_tokens = self._tokenizer.count(prompt.system_prompt + user_prompt)
         _LOGGER.info(
@@ -125,24 +149,3 @@ class CustomerSupportClassifier:
         if self._prompt_version is not None:
             return self._prompt_loader.load(self._prompt_version)
         return self._prompt_loader.load_latest()
-
-    @staticmethod
-    def _build_user_prompt(prompt: PromptConfig, email: EmailInput) -> str:
-        """Build the user-turn prompt, embedding few-shot examples.
-
-        Args:
-            prompt: The prompt configuration providing few-shot examples.
-            email: The email to classify.
-
-        Returns:
-            The formatted user prompt string.
-        """
-        sections: list[str] = []
-        if prompt.few_shot_examples:
-            examples = "\n\n".join(
-                f"Email:\n{example.input}\nCategory: {example.output}"
-                for example in prompt.few_shot_examples
-            )
-            sections.append(f"Examples:\n\n{examples}")
-        sections.append(f"Email:\n{email.email_text}")
-        return "\n\n".join(sections)

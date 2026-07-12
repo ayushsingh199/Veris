@@ -6,7 +6,7 @@ import logging
 import logging.config
 from typing import Any
 
-from model_regression_system.config import Settings, get_settings
+from veris.config import Settings, get_settings
 
 _LOGGER = logging.getLogger(__name__)
 

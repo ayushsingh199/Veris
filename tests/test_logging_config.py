@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 
-from model_regression_system.config import Settings
-from model_regression_system.logging_config import build_logging_config, configure_logging
+from veris.config import Settings
+from veris.logging_config import build_logging_config, configure_logging
 
 
 def test_build_logging_config_selects_console_formatter() -> None:

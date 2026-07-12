@@ -15,13 +15,13 @@ _LOGGER = logging.getLogger(__name__)
 class Settings(BaseSettings):
     """Application settings sourced from environment variables and `.env`.
 
-    All variables are read with the `MRS_` prefix (e.g. `MRS_LOG_LEVEL`).
+    All variables are read with the `VERIS_` prefix (e.g. `VERIS_LOG_LEVEL`).
     """
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        env_prefix="MRS_",
+        env_prefix="VERIS_",
         case_sensitive=False,
         extra="ignore",
     )
@@ -50,7 +50,7 @@ def get_settings() -> Settings:
 
     Raises:
         pydantic.ValidationError: If an environment variable fails validation
-            (e.g. an unrecognized `MRS_LOG_LEVEL`).
+            (e.g. an unrecognized `VERIS_LOG_LEVEL`).
     """
     try:
         return Settings()

@@ -1,10 +1,11 @@
-# Model Regression System
+# Veris — Model Regression Detection System
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 1 — project foundation. This repository currently
-> contains only infrastructure (tooling, configuration, CI, container
-> setup). No business logic has been implemented yet.
+> **Status:** Phase 2 — prompt versioning. Phase 1 laid down project
+> infrastructure (tooling, configuration, CI, container setup). Phase 2
+> adds a versioned prompt storage and loading system. No LLM client,
+> evaluation engine, or regression detection logic exists yet.
 
 ## Requirements
 
@@ -45,30 +46,140 @@ uv run pre-commit install
 ## Configuration
 
 Runtime configuration is environment-variable driven, defined in
-[`src/model_regression_system/config.py`](src/model_regression_system/config.py)
-via `pydantic-settings`. All variables use the `MRS_` prefix. See
-[`.env.example`](.env.example) for the full list of supported variables.
+[`src/veris/config.py`](src/veris/config.py) via `pydantic-settings`. All
+variables use the `VERIS_` prefix. See [`.env.example`](.env.example) for
+the full list of supported variables.
 
 ## Logging
 
 Logging is configured centrally in
-[`src/model_regression_system/logging_config.py`](src/model_regression_system/logging_config.py).
+[`src/veris/logging_config.py`](src/veris/logging_config.py).
 Call `configure_logging()` once at process start-up. Output format
-(`console` or `json`) and level are controlled via `MRS_LOG_FORMAT` and
-`MRS_LOG_LEVEL`.
+(`console` or `json`) and level are controlled via `VERIS_LOG_FORMAT` and
+`VERIS_LOG_LEVEL`.
 
 ## Project structure
 
 ```
 .
-├── src/model_regression_system/  # Application package
+├── prompts/                     # Versioned prompt YAML files (data)
+│   ├── v1.yaml
+│   └── v2.yaml
+├── src/veris/                    # Application package
+│   ├── config.py                   # Environment-driven settings
+│   ├── logging_config.py           # Logging setup
+│   └── prompts/                     # Prompt versioning system (code)
+│       ├── models.py                  # PromptConfig, FewShotExample
+│       ├── exceptions.py              # Domain error hierarchy
+│       ├── repository.py              # PromptRepository interface (port)
+│       ├── yaml_repository.py         # YamlPromptRepository (adapter)
+│       ├── validator.py               # PromptValidator (cross-file checks)
+│       └── loader.py                   # PromptLoader (caching, DI, logging)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
-├── Dockerfile                    # Multi-stage, uv-based image
-├── docker-compose.yml            # Local container orchestration
-├── pyproject.toml                # Dependencies + tool configuration
-└── Makefile                      # Common developer commands
+├── Dockerfile                     # Multi-stage, uv-based image
+├── docker-compose.yml             # Local container orchestration
+├── pyproject.toml                 # Dependencies + tool configuration
+└── Makefile                       # Common developer commands
 ```
+
+## Prompt versioning
+
+Prompts are versioned configuration, not code — each revision of a system
+prompt (model, sampling params, few-shot examples) lives in its own YAML
+file so it can be inspected, diffed, and loaded independently.
+
+### Architecture
+
+The system follows clean architecture: an abstract `PromptRepository`
+"port" decouples prompt storage from everything that consumes prompts.
+Today's only adapter is YAML-file-backed; a future database-backed
+repository would implement the same interface without changing
+`PromptLoader` or any calling code.
+
+```
+PromptLoader  →  PromptRepository (interface)  ←  YamlPromptRepository
+   (cache,           (get / get_latest /              (reads prompts/*.yaml,
+    logging,          list_versions)                    delegates cross-file
+    DI)                                                  checks to PromptValidator)
+```
+
+| Component | Responsibility |
+|---|---|
+| `PromptConfig` / `FewShotExample` | Pydantic models; enforce per-field validation (version format, temperature range, non-blank text, timezone-aware timestamps). |
+| `PromptRepository` | Abstract interface (`get`, `get_latest`, `list_versions`) that storage adapters implement. |
+| `YamlPromptRepository` | Concrete adapter that reads and parses `*.yaml` / `*.yml` files from a directory. |
+| `PromptValidator` | Cross-file checks that a single `PromptConfig` can't express on its own: duplicate versions, filename/version mismatches. |
+| `PromptLoader` | Application-facing service. Takes a `PromptRepository` via constructor injection, adds an in-memory cache, and logs every load. |
+
+### How prompts are stored
+
+Each prompt version is one YAML file under [`prompts/`](prompts/), named
+after its version (`v1.yaml`, `v2.yaml`, ...). Required fields:
+
+```yaml
+version: v2                       # must match ^v[0-9]+$ and the filename
+created_at: "2026-03-02T14:30:00Z"  # must include a UTC offset
+description: "What changed in this revision."
+model_name: gpt-4o
+temperature: 0.1                  # 0.0 – 2.0
+max_tokens: 32                    # 1 – 128000
+system_prompt: |
+  You are ...
+few_shot_examples:                # optional, defaults to []
+  - input: "..."
+    output: "..."
+```
+
+### Creating a new version
+
+1. Copy the highest existing file, e.g. `prompts/v2.yaml` → `prompts/v3.yaml`.
+2. Set `version: v3` (must equal the filename stem) and a fresh `created_at`.
+3. Update whatever changed — `system_prompt`, `model_name`, `temperature`,
+   `max_tokens`, or `few_shot_examples`.
+4. Run `make test` — validation and cross-file checks (duplicate versions,
+   filename/version mismatches) run as part of the test suite and will
+   fail loudly on a malformed file.
+
+Never edit an existing version file in place; each version is immutable
+history. Add a new one instead.
+
+### How PromptLoader works
+
+```python
+from veris.prompts import create_default_prompt_loader
+
+loader = create_default_prompt_loader()  # reads from ./prompts by default
+
+loader.load("v2")        # exact version, cached after first load
+loader.load_latest()     # highest created_at, cached after first load
+loader.list_versions()   # ['v1', 'v2'], always re-reads (not cached)
+```
+
+`PromptLoader` depends only on the abstract `PromptRepository`, not on
+`YamlPromptRepository` directly — swap in a different adapter (e.g. a
+database-backed repository) by constructing `PromptLoader(my_repository)`
+instead of using the default factory. Every load is logged (an `INFO` line
+on cache miss, `DEBUG` on cache hit); failures are logged and re-raised
+with the specific exception type (`PromptNotFoundError`,
+`PromptParsingError`, `PromptValidationError`, `DuplicateVersionError`).
+
+### How validation works
+
+Validation happens in two layers:
+
+1. **Per-field (`PromptConfig`, via Pydantic):** required fields, `version`
+   must match `vN`, `created_at` must be timezone-aware, `temperature`
+   must be in `[0.0, 2.0]`, `max_tokens` must be a positive integer up to
+   128,000, and text fields (`description`, `model_name`, `system_prompt`,
+   few-shot `input`/`output`) must not be blank.
+2. **Cross-file (`PromptValidator`), applied by `YamlPromptRepository`:**
+   the filename stem must equal the file's own `version` field, and no two
+   files may declare the same `version`.
+
+Malformed YAML and files that aren't a YAML mapping raise
+`PromptParsingError`; a missing directory or unknown version raises
+`PromptNotFoundError`.
 
 ## Docker
 

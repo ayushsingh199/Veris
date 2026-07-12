@@ -7,4 +7,4 @@ services:
       - path: .env
         required: false
     environment:
-      MRS_ENVIRONMENT: ${MRS_ENVIRONMENT:-development}
+      VERIS_ENVIRONMENT: ${VERIS_ENVIRONMENT:-development}

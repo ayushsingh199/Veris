@@ -40,4 +40,4 @@ COPY --chown=app:app src ./src
 
 USER app
 
-CMD ["python", "-c", "import model_regression_system as m; print(m.__version__)"]
+CMD ["python", "-c", "import veris as m; print(m.__version__)"]

@@ -15,38 +15,49 @@ flowchart LR
         RR["RunRepository"]
         ER["EvaluationRepository"]
         CR["ComparisonRepository"]
+        RS["RunStore (Phase 7, new)"]
     end
 
-    subgraph Adapters["Concrete adapters (today)"]
+    subgraph FSAdapters["Filesystem adapters"]
         YAML["YamlPromptRepository"]
         JSON["JsonGoldenDatasetRepository"]
         FS["FileSystemArtifactRepository"]
         ARH["ArtifactRunHistoryRepository<br/>(built on ArtifactRepository)"]
     end
 
-    subgraph Future["Deliberately unimplemented (Phase 5/6)"]
-        SQLITE["future SQLite (or other) backend"]
+    subgraph SQLAdapters["SQLite adapters (Phase 7)"]
+        SQLSTORE["SQLiteRunStore"]
+        SQLRUN["SQLiteRunRepository"]
+        SQLEVAL["SQLiteEvaluationRepository"]
+        SQLHIST["SQLiteRunHistoryRepository"]
     end
 
     PR --> YAML
     GDR --> JSON
     AR --> FS
     RHR --> ARH
-    RR -.->|"no concrete impl yet"| SQLITE
-    ER -.->|"no concrete impl yet"| SQLITE
-    CR -.->|"no concrete impl yet"| SQLITE
+    RHR --> SQLHIST
+    RR --> SQLRUN
+    ER --> SQLEVAL
+    CR --> SQLSTORE
+    RS --> SQLSTORE
+    SQLRUN -.->|"delegates to"| SQLSTORE
+    SQLEVAL -.->|"delegates to"| SQLSTORE
+    SQLHIST -.->|"delegates to"| SQLSTORE
 
     classDef port fill:#fff4e5,stroke:#c98a1f
-    classDef future fill:#f3f3f3,stroke:#999,stroke-dasharray: 4 3
-    class PR,GDR,AR,RHR,RR,ER,CR port
-    class SQLITE future
+    class PR,GDR,AR,RHR,RR,ER,CR,RS port
 ```
 
-**Why some ports have no adapter yet:** `RunRepository` and
-`EvaluationRepository` (Phase 5) and `ComparisonRepository` (Phase 6) are
-defined so a future database-backed implementation is a drop-in class —
-but nothing in the current phases *requires* long-term persistence beyond
-the filesystem artifacts already written, so building that adapter now
-would be speculative. `RunHistoryRepository` gets a concrete adapter today
-specifically because baseline strategies must work against real data to
-be testable — that's a hard requirement, not a nice-to-have.
+**Every port now has a concrete implementation.** `RunRepository` and
+`EvaluationRepository` (Phase 5) and `ComparisonRepository` (Phase 6) were
+deliberately left unimplemented until there was a real persistence backend
+to write against — that backend is `SQLiteRunStore` (Phase 7). Rather than
+duplicating persistence logic three more times, `SQLiteRunRepository`,
+`SQLiteEvaluationRepository`, and `SQLiteRunHistoryRepository` are thin
+adapters that delegate every method to a shared `SQLiteRunStore` instance,
+translating storage-specific exceptions back into each interface's own
+exception types. `ArtifactRepository` still only has its filesystem
+adapter — Phase 7 doesn't require duplicating that one, since `RunStore`
+already covers the same ground for anything that wants SQLite-backed
+artifacts.

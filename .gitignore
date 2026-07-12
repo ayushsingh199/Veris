@@ -15,6 +15,10 @@ venv/
 # Evaluation run artifacts (generated at runtime)
 /artifacts/
 
+# Persistent storage (SQLite database, generated at runtime)
+*.db
+*.db-journal
+
 # Testing & coverage
 .pytest_cache/
 .coverage

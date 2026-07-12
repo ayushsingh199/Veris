@@ -2,15 +2,19 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 6 — regression analysis engine. Phase 1 laid down
-> project infrastructure; Phase 2 added versioned prompt storage; Phase 3
-> added an LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
-> provider registry/factory and a hand-curated golden dataset; Phase 5
-> added a task-agnostic `EvaluationRunner` with a pluggable metric system
-> and artifact persistence; Phase 6 adds run history, pluggable baseline
-> selection, a diff engine, pluggable regression rules, and severity
-> scoring on top of Phase 5's artifacts. Persistent (e.g. SQLite) storage
-> does not exist yet — see [Storage interfaces](#storage-interfaces-no-implementation-yet).
+> **Status:** Phase 7 — persistent RunStore with a SQLite backend. Phase 1
+> laid down project infrastructure; Phase 2 added versioned prompt
+> storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
+> Phase 4 added a provider registry/factory and a hand-curated golden
+> dataset; Phase 5 added a task-agnostic `EvaluationRunner` with a
+> pluggable metric system and artifact persistence; Phase 6 added run
+> history, pluggable baseline selection, a diff engine, pluggable
+> regression rules, and severity scoring; Phase 7 adds `RunStore` — a
+> backend-agnostic persistence port — and `SQLiteRunStore`, its first
+> concrete backend, giving every repository interface from Phases 5 and 6
+> a real implementation. `EvaluationRunner` and `RegressionEngine` keep
+> their zero-config filesystem defaults; `RunStore` is an additional,
+> opt-in backend, not a replacement.
 
 ## Requirements
 
@@ -122,7 +126,7 @@ Call `configure_logging()` once at process start-up. Output format
 │       ├── execution.py                      # PredictionExecutor (concurrency, batching, cancellation)
 │       ├── artifacts.py                       # ArtifactRepository (port)
 │       ├── filesystem_artifacts.py             # FileSystemArtifactRepository (adapter)
-│       ├── repository.py                       # RunRepository, EvaluationRepository (ports, no impl yet)
+│       ├── repository.py                       # RunRepository, EvaluationRepository (ports; SQLite adapters in veris.storage)
 │       └── runner.py                             # EvaluationRunner (orchestrates all of the above)
 │   └── regression/                   # Regression analysis engine (code)
 │       ├── models.py                    # RunMetadata, RunHistory, BaselineReference
@@ -130,7 +134,7 @@ Call `configure_logging()` once at process start-up. Output format
 │       ├── reports.py                     # RuleResult, RegressionSummary, RegressionResult, ComparisonManifest
 │       ├── exceptions.py                   # Domain error hierarchy
 │       ├── severity.py                      # Extensible severity rank registry (PASS/WARNING/CRITICAL)
-│       ├── repository.py                     # RunHistoryRepository (port), ComparisonRepository (port, no impl yet)
+│       ├── repository.py                     # RunHistoryRepository, ComparisonRepository (ports; SQLite adapters in veris.storage)
 │       ├── history.py                          # ArtifactRunHistoryRepository (adapter, built on ArtifactRepository)
 │       ├── diff.py                              # DiffEngine — pure comparison of two EvaluationResults
 │       ├── baseline/                            # Pluggable baseline-selection strategies
@@ -141,6 +145,26 @@ Call `configure_logging()` once at process start-up. Output format
 │       │   ├── registry.py                         # Rule name -> RegressionRule class registry
 │       │   └── {accuracy_drop,latency_increase,cost_increase,summary_score_drop,token_spike}.py
 │       └── engine.py                               # RegressionEngine (orchestrates all of the above)
+│   └── storage/                      # Persistent storage: RunStore + SQLite backend (code)
+│       ├── run_store.py                 # RunStore interface (port) — the backend-agnostic contract
+│       ├── config.py                     # StorageSettings (VERIS_STORAGE_ prefix)
+│       ├── exceptions.py                 # Domain error hierarchy
+│       ├── database.py                    # Database — engine, locked sessionmaker, schema creation
+│       ├── orm/                             # SQLAlchemy 2.x declarative models (8 tables)
+│       │   ├── base.py                        # Base, TZDateTime (UTC-safe datetime column type)
+│       │   ├── runs.py                          # RunRow, TaskRow, MetricRow, PredictionRow, ArtifactRow, RunTagRow
+│       │   └── comparisons.py                    # ComparisonRow, RuleResultRow
+│       ├── mappers.py                        # ORM row -> Pydantic model conversions (runs)
+│       ├── comparison_mappers.py              # ORM row -> Pydantic model conversions (comparisons)
+│       ├── row_builders.py                    # Pydantic model -> unsaved ORM row conversions
+│       ├── sqlite/                          # SQLiteRunStore, composed from single-purpose helpers
+│       │   ├── writer.py                       # _RunWriter (transactional save/tag/delete)
+│       │   ├── reader.py                        # _RunReader (single-run loads)
+│       │   ├── queries.py                       # _RunQueries (list/filter/latest/best/baseline)
+│       │   ├── comparisons.py                   # _ComparisonStore (comparison persistence/queries)
+│       │   └── store.py                          # SQLiteRunStore (RunStore + ComparisonRepository facade)
+│       ├── legacy_adapters.py                # SQLiteRunRepository, SQLiteEvaluationRepository, SQLiteRunHistoryRepository
+│       └── exporters.py                      # export_run_to_json, export_run_to_csv
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
@@ -618,15 +642,16 @@ report generator should read these files back via the repository rather
 than recomputing anything from `EvaluationResult` directly — the artifacts
 *are* the source of truth for a completed run.
 
-### Storage interfaces (no implementation yet)
+### Storage interfaces
 
 `repository.py` defines `RunRepository` (run metadata/history) and
-`EvaluationRepository` (full results, for future cross-run comparison and
-regression detection) as pure abstract interfaces — deliberately not
-backed by SQLite or anything else yet. `tests/evaluation/test_repository.py`
-proves both are fully implementable by defining a minimal in-memory
-adapter for each. When persistent storage is needed, it's a new adapter
-class, not a change to the runner or these interfaces.
+`EvaluationRepository` (full results, for cross-run comparison and
+regression detection) as pure abstract interfaces — deliberately left
+unbacked by any concrete storage in Phase 5. As of Phase 7 both have a
+real implementation, `SQLiteRunRepository` and `SQLiteEvaluationRepository`
+(see [Persistent storage](#persistent-storage-runstore-and-sqlite)); neither
+required a single change to `runner.py`, `artifacts.py`, or these
+interfaces themselves — exactly the point of defining the ports first.
 
 ### Adding a new evaluation task
 
@@ -814,20 +839,21 @@ never requires touching the engine or any rule.
 | `RuleResult` | One rule's verdict: severity, pass/fail, human-readable message, structured details. |
 | `RegressionSummary` | The rolled-up verdict for a whole comparison: `overall_severity`, `rules_passed`/`rules_failed`, `overall_regression_score`. |
 | `RegressionResult` | Everything: the `RunComparison`, every `RuleResult`, and the `RegressionSummary`. What `RegressionEngine.compare()` returns. |
-| `ComparisonManifest` | Modeled now for a future `ComparisonRepository` adapter — where a persisted comparison's files would live. |
+| `ComparisonManifest` | Describes where a persisted comparison's data lives — returned by `ComparisonRepository.save_comparison()` (see [Persistent storage](#persistent-storage-runstore-and-sqlite)). |
 
-### Storage interfaces (still no implementation)
+### Storage interfaces
 
 `regression/repository.py` defines two more pure abstract interfaces,
 following the exact same pattern as Phase 5's `RunRepository` /
-`EvaluationRepository`: `RunHistoryRepository` (implemented today by
-`ArtifactRunHistoryRepository`) and `ComparisonRepository`
-(`save_comparison` / `get_comparison` / `list_comparisons`), which is
-**not** implemented yet — there is no SQLite or other persistent backend
-in this phase. `tests/regression/test_repository.py` proves both
-interfaces are fully implementable via minimal in-memory adapters. When
-persisted comparison history is needed, it's a new adapter class against
-`ComparisonRepository`, not a change to `RegressionEngine` or any rule.
+`EvaluationRepository`: `RunHistoryRepository` (implemented by
+`ArtifactRunHistoryRepository` since Phase 6, and by `SQLiteRunHistoryRepository`
+as of Phase 7) and `ComparisonRepository` (`save_comparison` /
+`get_comparison` / `list_comparisons`, implemented directly by
+`SQLiteRunStore` as of Phase 7 — see
+[Persistent storage](#persistent-storage-runstore-and-sqlite)).
+`tests/regression/test_repository.py` still proves both interfaces are
+independently implementable via minimal in-memory adapters, unrelated to
+either concrete backend.
 
 ### Extending the engine
 
@@ -838,11 +864,200 @@ persisted comparison history is needed, it's a new adapter class against
    `register_rule(...)`, import it from `rules/__init__.py`.
 3. **New severity level:** call `register_severity(name, rank)` — no
    engine or rule changes required.
-4. **New persisted storage:** implement `RunHistoryRepository` or
-   `ComparisonRepository` against a real database; nothing that depends on
-   the abstract interface needs to change.
+4. **New persisted storage backend:** implement `RunStore` (or the legacy
+   `RunHistoryRepository` / `ComparisonRepository` ports directly) against
+   a different database; nothing that depends on the abstract interfaces
+   needs to change.
 
 None of these require touching `engine.py`, `diff.py`, or `severity.py`.
+
+## Persistent storage (RunStore and SQLite)
+
+`src/veris/storage/` is Veris' persistence layer. The goal isn't "add
+SQLite" — it's the *first backend* behind `RunStore`, a port designed so
+PostgreSQL, DuckDB, or a cloud store could replace SQLite later without
+touching `EvaluationRunner`, `RegressionEngine`, or any rule/metric/baseline
+strategy. Diagrams: [`persistent-storage.md`](docs/architecture/persistent-storage.md).
+
+### RunStore
+
+```python
+from veris.storage.run_store import RunStore
+```
+
+`RunStore` is an abstract interface with no SQLAlchemy (or any backend
+detail) in its signatures — every method takes and returns plain Pydantic
+models already defined by `veris.evaluation` and `veris.regression`
+(`EvaluationResult`, `EvaluationSummary`, `ArtifactManifest`, `RunMetadata`).
+Its responsibilities map directly onto real engineering needs:
+
+| Method | Responsibility |
+|---|---|
+| `save_run(result, tags=())` | Persist a complete run — task, predictions, metrics, artifact manifest, tags — as one transaction. |
+| `get_run(run_id)` | Load a run's full `EvaluationResult`, including every prediction. |
+| `get_summary(run_id)` | Load a run's `EvaluationSummary` without its predictions. |
+| `get_artifact_manifest(run_id)` | Load a run's artifact manifest. |
+| `get_run_metadata(run_id)` | Load a run's lightweight `RunMetadata`, including current tags. |
+| `list_runs(task_name=None)` / `query_runs(...)` | List or filter runs by task, provider, model, prompt/dataset version, tag, or date range. |
+| `get_latest_run(task_name)` | The most recently started run for a task. |
+| `get_best_run(task_name, metric_name)` | The run with the highest value for a given metric. |
+| `get_baseline_run(task_name, tag)` | The most recent run for a task carrying a given tag. |
+| `tag_run(run_id, tag)` / `get_runs_by_tag(tag, task_name=None)` | Assign and query tags. |
+| `delete_run(run_id)` | Delete a run and everything that belongs to it. |
+
+Nothing in Phases 1–6 was changed to depend on `RunStore` — `EvaluationRunner`
+and `RegressionEngine` keep their zero-config filesystem defaults from
+Phases 5 and 6. `RunStore` is an additional backend a caller opts into via
+constructor injection (e.g. handing a `SQLiteRunHistoryRepository` to a
+`BaselineStrategy` instead of the default `ArtifactRunHistoryRepository`),
+never a forced dependency.
+
+### SQLite backend
+
+```python
+from veris.storage import create_default_run_store
+
+store = create_default_run_store()  # sqlite:///./veris.db by default
+metadata = store.save_run(result, tags=["baseline"])
+loaded = store.get_run(metadata.run_id)
+```
+
+`SQLiteRunStore` implements `RunStore` using SQLAlchemy 2.x's ORM (`Mapped`
+/ `mapped_column`) against eight normalized tables — `runs`, `tasks`,
+`metrics`, `predictions`, `artifacts`, `run_tags`, `comparisons`,
+`rule_results` — with real foreign keys and cascade deletes, not one big
+JSON blob per run. JSON columns are used only where the rest of Veris
+already treats a field as an opaque dict (a task's `configuration`, a
+metric's `details`, a prediction's `input`/`expected_output`/`actual_output`)
+— never for anything a query filters on.
+
+It's built as a facade over four single-responsibility, independently
+testable helpers, composed rather than inherited:
+
+| Component | Responsibility |
+|---|---|
+| `_RunWriter` | `save_run`, `save_summary_only`, `tag_run`, `delete_run` — every write path. |
+| `_RunReader` | `get_run`, `get_summary`, `get_artifact_manifest`, `get_run_metadata` — single-run loads. |
+| `_RunQueries` | `list_runs`, `query_runs`, `get_latest_run`, `get_best_run`, `get_baseline_run`, `get_runs_by_tag`. |
+| `_ComparisonStore` | Implements Phase 6's `ComparisonRepository` directly: `save_comparison`, `get_comparison`, `list_comparisons`, plus `query_comparisons` (filter by severity/date — "runs by severity" is really "comparisons by severity", since severity only exists relative to a baseline). |
+
+`Database` (`database.py`) owns the SQLAlchemy engine and a locked
+`sessionmaker`; every store method opens and closes its own short-lived
+`Session` rather than holding one across calls.
+
+### Transactions
+
+`save_run` persists a run's `RunRow`, `TaskRow`, every `MetricRow` and
+`PredictionRow`, its `ArtifactRow`, and every requested `RunTagRow` inside
+a single `session.begin()` block. That block commits on normal exit and
+rolls back — re-raising whatever went wrong — on *any* exception, not just
+a database error. `test_save_run_rolls_back_on_failure` proves this by
+injecting a failure partway through row construction and asserting
+`store.list_runs()` is empty afterward: no partial persistence, ever.
+
+SQLite itself only allows one writer at a time, and an in-memory SQLite
+database goes further — it's reachable only through the single physical
+connection that created it (`StaticPool`). `Database.session()` holds an
+internal lock for each session's lifetime, so concurrent calls from
+multiple threads are serialized rather than corrupting that shared
+connection's state; `tests/storage/test_concurrency.py` exercises this
+with a `ThreadPoolExecutor` hammering `save_run` and `tag_run` concurrently.
+
+### Schema versioning
+
+Every `RunRow` carries `schema_version`, `migration_version`, `created_at`,
+and `updated_at` (`orm/base.py` defines the current `SCHEMA_VERSION` /
+`MIGRATION_VERSION` constants, currently both `1`). `updated_at` advances
+on any later mutation (e.g. `tag_run`); `created_at` never changes. No
+migration framework (Alembic or similar) exists yet — deliberately: these
+columns exist so a future migration tool has something to key off of, not
+because a migration has been needed yet. See
+[Future improvements](#future-improvements) below.
+
+One more subtlety these columns solve for free: SQLite has no native
+timezone-aware timestamp type, so a naive `DateTime` column would silently
+drop tzinfo on every value — breaking every Pydantic model in this
+codebase, all of which require timezone-aware timestamps. `orm/base.py`
+defines `TZDateTime`, a `TypeDecorator` that converts to naive UTC on
+write and reattaches UTC tzinfo on read, used for every datetime column in
+the schema.
+
+### Tagging
+
+```python
+store.tag_run(run_id, "baseline")
+store.tag_run(run_id, "release-v1.2")  # a run can carry many tags
+store.get_runs_by_tag("production")
+store.get_baseline_run("email_classification", tag="baseline")
+```
+
+Tags are many-to-many: one run can carry many tags (`production`,
+`release-v1.2`, `experiment`, `candidate`, `customer-demo`, ...), and
+multiple runs can carry the same tag over time. `tag_run` is idempotent —
+re-applying an existing tag is a no-op, verified under real concurrent
+load in `test_concurrent_tag_run_calls_do_not_duplicate_tags`. Because a
+tag isn't guaranteed to point at a single run, `get_baseline_run` resolves
+ties by picking the most recently started run carrying that tag — a
+documented policy choice, not an arbitrary one.
+
+### Query layer
+
+Every query need in Part E of the spec maps onto `RunStore`:
+
+| Need | Method |
+|---|---|
+| Latest run | `get_latest_run(task_name)` |
+| Best accuracy (or any metric) | `get_best_run(task_name, metric_name)` |
+| Runs by task / provider / prompt version / dataset version | `query_runs(task_name=, provider=, prompt_version=, dataset_version=)` |
+| Runs by tag | `query_runs(tag=)` / `get_runs_by_tag(tag)` |
+| Date range | `query_runs(started_after=, started_before=)` |
+| Named baseline | `get_baseline_run(task_name, tag)` |
+| Runs by severity | `query_comparisons(severity=)` on `SQLiteRunStore` |
+| Comparison history | `list_comparisons(task_name)` / `query_comparisons(...)` |
+
+Filters on `query_runs` combine with AND; every filter is optional.
+
+### Repository implementations (Part H)
+
+Every repository interface introduced in Phases 5 and 6 now has a
+concrete SQLite implementation, each a thin adapter delegating to a shared
+`SQLiteRunStore` rather than duplicating persistence logic:
+
+| Interface (introduced) | Concrete adapter |
+|---|---|
+| `RunRepository` (Phase 5) | `SQLiteRunRepository` |
+| `EvaluationRepository` (Phase 5) | `SQLiteEvaluationRepository` |
+| `RunHistoryRepository` (Phase 6) | `SQLiteRunHistoryRepository` |
+| `ComparisonRepository` (Phase 6) | `SQLiteRunStore` (implements it directly) |
+
+Each adapter catches `veris.storage.exceptions.*` and re-raises the exact
+exception type its interface originally declared (`EvaluationError`,
+`RunNotFoundError`, `BaselineNotFoundError`) — callers coded against the
+Phase 5/6 interfaces never see a storage-specific exception type, exactly
+like `ArtifactRunHistoryRepository` already did for `ArtifactNotFoundError`.
+
+### Exporters
+
+```python
+from veris.storage.exporters import export_run_to_csv, export_run_to_json
+
+export_run_to_json(result)  # pretty-printed JSON, round-trips via EvaluationResult.model_validate_json
+export_run_to_csv(result)   # one row per prediction; expected/actual_output embedded as JSON strings
+```
+
+Both functions take an already-loaded `EvaluationResult` — from
+`RunStore`, `FileSystemArtifactRepository`, or anywhere else — rather than
+a `run_id` plus a specific store, so a future HTML reporting layer can
+reuse the exact same data these functions already consume without a
+storage dependency of its own.
+
+### Configuration
+
+`StorageSettings` (`src/veris/storage/config.py`) reads
+`VERIS_STORAGE_`-prefixed env vars: `DATABASE_URL` (defaults to
+`sqlite:///./veris.db`). `create_default_run_store()` uses it when no
+explicit URL is passed, creating the schema on first use if it doesn't
+already exist.
 
 ## Docker
 

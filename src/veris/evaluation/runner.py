@@ -19,8 +19,9 @@ from veris.evaluation import metrics as _metrics  # noqa: F401  (triggers metric
 from veris.evaluation import (
     tasks as _tasks,  # noqa: F401  (triggers task handler self-registration)
 )
-from veris.evaluation.artifacts import ArtifactRepository, FileSystemArtifactRepository
+from veris.evaluation.artifacts import ArtifactRepository
 from veris.evaluation.execution import PredictionExecutor
+from veris.evaluation.filesystem_artifacts import FileSystemArtifactRepository
 from veris.evaluation.metrics.registry import get_metric_class
 from veris.evaluation.models import EvaluationTask, PredictionRecord
 from veris.evaluation.results import EvaluationResult, EvaluationSummary, MetricResult

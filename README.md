@@ -2,13 +2,15 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 5 — generic evaluation engine. Phase 1 laid down project
-> infrastructure; Phase 2 added versioned prompt storage; Phase 3 added an
-> LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
+> **Status:** Phase 6 — regression analysis engine. Phase 1 laid down
+> project infrastructure; Phase 2 added versioned prompt storage; Phase 3
+> added an LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
 > provider registry/factory and a hand-curated golden dataset; Phase 5
-> adds a task-agnostic `EvaluationRunner` with a pluggable metric system
-> and artifact persistence. No regression detection or reporting logic
-> exists yet.
+> added a task-agnostic `EvaluationRunner` with a pluggable metric system
+> and artifact persistence; Phase 6 adds run history, pluggable baseline
+> selection, a diff engine, pluggable regression rules, and severity
+> scoring on top of Phase 5's artifacts. Persistent (e.g. SQLite) storage
+> does not exist yet — see [Storage interfaces](#storage-interfaces-no-implementation-yet).
 
 ## Requirements
 
@@ -118,9 +120,28 @@ Call `configure_logging()` once at process start-up. Output format
 │       │   ├── registry.py                     # Metric name -> Metric class registry
 │       │   └── {accuracy,category_accuracy,latency,token_usage,cost,summary_judge}.py
 │       ├── execution.py                      # PredictionExecutor (concurrency, batching, cancellation)
-│       ├── artifacts.py                       # ArtifactRepository (port) + FileSystemArtifactRepository
+│       ├── artifacts.py                       # ArtifactRepository (port)
+│       ├── filesystem_artifacts.py             # FileSystemArtifactRepository (adapter)
 │       ├── repository.py                       # RunRepository, EvaluationRepository (ports, no impl yet)
 │       └── runner.py                             # EvaluationRunner (orchestrates all of the above)
+│   └── regression/                   # Regression analysis engine (code)
+│       ├── models.py                    # RunMetadata, RunHistory, BaselineReference
+│       ├── results.py                    # MetricDelta, PredictionDelta, RunComparison
+│       ├── reports.py                     # RuleResult, RegressionSummary, RegressionResult, ComparisonManifest
+│       ├── exceptions.py                   # Domain error hierarchy
+│       ├── severity.py                      # Extensible severity rank registry (PASS/WARNING/CRITICAL)
+│       ├── repository.py                     # RunHistoryRepository (port), ComparisonRepository (port, no impl yet)
+│       ├── history.py                          # ArtifactRunHistoryRepository (adapter, built on ArtifactRepository)
+│       ├── diff.py                              # DiffEngine — pure comparison of two EvaluationResults
+│       ├── baseline/                            # Pluggable baseline-selection strategies
+│       │   ├── base.py                            # BaselineStrategy interface (port)
+│       │   └── {previous_run,latest_successful,named,best_accuracy,specific_run}.py
+│       ├── rules/                                # Pluggable regression rules
+│       │   ├── base.py                            # RegressionRule interface, ThresholdMetricRule base
+│       │   ├── registry.py                         # Rule name -> RegressionRule class registry
+│       │   └── {accuracy_drop,latency_increase,cost_increase,summary_score_drop,token_spike}.py
+│       └── engine.py                               # RegressionEngine (orchestrates all of the above)
+├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
 ├── Dockerfile                     # Multi-stage, uv-based image
@@ -617,6 +638,211 @@ class, not a change to the runner or these interfaces.
 5. Run it: `EvaluationTask(task_name="my_task", ..., metrics=["accuracy", "latency"])`.
 
 No change to `runner.py`, `execution.py`, `artifacts.py`, or any existing metric.
+
+## Regression detection engine
+
+`src/veris/regression/` compares two evaluation runs — a *baseline* and a
+*candidate* — and reports what changed. It is built entirely on top of the
+artifacts Phase 5 already writes: it never re-runs a prediction, never
+calls an LLM, and never recomputes a metric. Architecture diagrams for
+this engine (and the rest of Veris) are in
+[`docs/architecture/`](docs/architecture/), rendered as GitHub-native
+Mermaid; [`regression-engine.md`](docs/architecture/regression-engine.md)
+is the one to start with.
+
+### Why the engine has no idea what email classification is
+
+Exactly like `EvaluationRunner` in Phase 5, `RegressionEngine` only ever
+touches `EvaluationResult`, `RunComparison`, and plain metric names/values
+— never `EmailRecord` or `ClassificationSchema`. All task-specific
+knowledge already lives behind Phase 5's `TaskHandler`; the regression
+engine simply consumes whatever that produced. This means the exact same
+`RegressionEngine`, baseline strategies, and rules work unmodified for any
+future task (SQL generation, RAG, ...) the moment it has two runs on disk.
+
+### Run history
+
+```python
+from veris.regression import ArtifactRunHistoryRepository
+from veris.evaluation import FileSystemArtifactRepository
+
+history = ArtifactRunHistoryRepository(FileSystemArtifactRepository())
+
+history.get_run_metadata("run-abc123")      # -> RunMetadata
+history.list_run_ids("email_classification") # -> chronological list[str]
+history.get_latest_run("email_classification")
+history.get_run_history("email_classification")  # -> RunHistory
+history.label_run("run-abc123", "release-1.2")
+history.get_run_by_label("email_classification", "release-1.2")
+```
+
+`ArtifactRunHistoryRepository` is a `RunHistoryRepository` (port, defined
+in `repository.py`) built entirely on top of the existing
+`ArtifactRepository` — it composes `load_task` / `load_summary` /
+`list_runs` rather than reading the filesystem itself, so it works
+against any current or future `ArtifactRepository` adapter unchanged.
+Labels (used by `NamedBaselineStrategy`) are the one piece of new state it
+owns: a small JSON sidecar file (`artifacts/_labels.json` by default),
+kept separate from the immutable per-run artifacts Phase 5 writes.
+`RunMetadata.is_fully_successful` (`failed_predictions == 0`) is what
+`LatestSuccessfulRunStrategy` and default factory wiring use to skip
+broken runs.
+
+### Baseline strategies
+
+```
+RegressionEngine  →  BaselineStrategy (interface)  ←  PreviousRunStrategy
+                                                    ←  LatestSuccessfulRunStrategy
+                                                    ←  NamedBaselineStrategy
+                                                    ←  BestAccuracyStrategy
+                                                    ←  SpecificRunStrategy
+```
+
+| Strategy | Resolves the baseline to... |
+|---|---|
+| `PreviousRunStrategy` (default) | The run immediately before the candidate in chronological history. |
+| `LatestSuccessfulRunStrategy` | The most recent run with zero failed predictions. |
+| `NamedBaselineStrategy` | Whatever run currently carries a given label (e.g. `"release-1.2"`). |
+| `BestAccuracyStrategy` | The historical run with the highest value for a given metric (default `accuracy`). |
+| `SpecificRunStrategy` | One pinned `run_id`, validated against the candidate's `task_name`. |
+
+Every strategy implements one method —
+`resolve(*, task_name, candidate_run_id) -> BaselineReference` — and
+raises `BaselineNotFoundError` if nothing qualifies (e.g. the candidate is
+the first run ever, or a label doesn't exist). `RegressionEngine` depends
+only on the abstract `BaselineStrategy`; a new strategy is a new class,
+never a change to the engine. Add one by implementing the interface and
+passing an instance to `RegressionEngine(baseline_strategy=...)`.
+
+### RegressionEngine and the diff engine
+
+```python
+from veris.regression import create_default_regression_engine
+
+engine = create_default_regression_engine()  # PreviousRunStrategy + all 5 rules, by default
+result = engine.compare(task_name="email_classification", candidate_run_id="run-abc123")
+
+result.summary.overall_severity   # "PASS" | "WARNING" | "CRITICAL"
+result.summary.rules_failed       # count of non-PASS rules
+result.comparison.new_failures    # record ids that regressed
+```
+
+`compare()` does, in order: resolve the baseline via the injected
+`BaselineStrategy`; load both runs' full `EvaluationResult` via
+`ArtifactRepository.load_result()`; hand them to `DiffEngine.diff()`,
+which is a pure function producing a `RunComparison` — per-metric deltas
+(`baseline_value`, `candidate_value`, `delta`, `percent_change`), and
+every prediction classified as `new_failure` / `resolved_failure` /
+`unchanged_failure` / `changed_output`; run every configured
+`RegressionRule` against that `RunComparison`; combine the resulting
+severities; return a `RegressionResult` bundling the comparison, every
+`RuleResult`, and the `RegressionSummary`. A rule that raises is logged
+and skipped — like a failing `Metric` in Phase 5, one bad rule never
+invalidates the whole comparison.
+
+`DiffEngine` never looks at raw email text or a schema — it only ever
+compares the metric/prediction values two `EvaluationResult`s already
+contain, matched by `record_id`. `overall_regression_score` is
+`len(new_failures) / total_unique_records` across both runs (`0.0` if
+there are no records at all).
+
+### Rule plugins
+
+```python
+from veris.regression.rules.base import RegressionRule
+from veris.regression.rules.registry import register_rule
+from veris.regression.results import RunComparison
+from veris.regression.reports import RuleResult
+
+class MyRule(RegressionRule):
+    name = "my_rule"
+    def evaluate(self, comparison: RunComparison) -> RuleResult:
+        ...
+        return RuleResult(rule_name=self.name, severity="WARNING", passed=False, message="...")
+
+register_rule("my_rule", MyRule)
+```
+
+Four of the five built-in rules are metric-threshold checks and share a
+single base class, `ThresholdMetricRule`, so each is a ~30-line subclass
+declaring only a metric name, a direction, and two thresholds:
+
+| Rule | Metric | Direction | Warning | Critical |
+|---|---|---|---|---|
+| `AccuracyDropRule` | `accuracy` | decrease is bad | 0.02 | 0.05 |
+| `LatencyIncreaseRule` | `latency` | increase is bad | 200 ms | 1000 ms |
+| `CostIncreaseRule` | `cost` | increase is bad | 0.01 | 0.05 |
+| `SummaryScoreDropRule` | `summary_judge` | decrease is bad | 0.05 | 0.15 |
+| `TokenSpikeRule` | `token_usage` | increase is bad | 1000 | 5000 |
+
+`ThresholdMetricRule.evaluate()` looks up the relevant `MetricDelta` from
+the `RunComparison` (`PASS` with an explanatory message if that metric
+wasn't computed on this run), computes the signed change accounting for
+`direction`, and returns `PASS` / `WARNING` / `CRITICAL` by comparing that
+change against the two configured thresholds. Adding a rule — threshold-
+based or not — is one new class plus one `register_rule()` call;
+`RegressionEngine` and every other rule are untouched.
+
+### Severity system
+
+```python
+from veris.regression.severity import register_severity, combine_severities, list_severities
+
+list_severities()                          # ['PASS', 'WARNING', 'CRITICAL']
+combine_severities(["PASS", "CRITICAL"])   # 'CRITICAL' — highest rank wins
+register_severity("BLOCKER", rank=3)       # add a new level above CRITICAL
+```
+
+Severity is a rank registry (`severity.py`), not a Python `Enum` — the
+same self-registration pattern used for LLM providers, task handlers, and
+metrics. `PASS=0`, `WARNING=1`, `CRITICAL=2` are pre-registered at import
+time; `combine_severities()` (used by `RegressionEngine` to roll up every
+rule's individual severity into one `overall_severity`) is `max` by rank
+and is defined entirely in terms of the registry, so a new severity level
+never requires touching the engine or any rule.
+
+### Artifact comparison and reporting models
+
+| Model | Represents |
+|---|---|
+| `RunMetadata` | One run's identity, timing, and metric snapshot — enough to pick a baseline without loading full artifacts. |
+| `RunHistory` | All of one task's `RunMetadata`, in run order. |
+| `BaselineReference` | Which strategy resolved a baseline, to which `run_id`, and why (`details`). |
+| `MetricDelta` | One metric's baseline value, candidate value, absolute delta, and percent change. |
+| `PredictionDelta` | One record's before/after outputs and its failure-status classification. |
+| `RunComparison` | The full output of `DiffEngine.diff()` — every `MetricDelta`, every `PredictionDelta`, and the overall regression score. |
+| `RuleResult` | One rule's verdict: severity, pass/fail, human-readable message, structured details. |
+| `RegressionSummary` | The rolled-up verdict for a whole comparison: `overall_severity`, `rules_passed`/`rules_failed`, `overall_regression_score`. |
+| `RegressionResult` | Everything: the `RunComparison`, every `RuleResult`, and the `RegressionSummary`. What `RegressionEngine.compare()` returns. |
+| `ComparisonManifest` | Modeled now for a future `ComparisonRepository` adapter — where a persisted comparison's files would live. |
+
+### Storage interfaces (still no implementation)
+
+`regression/repository.py` defines two more pure abstract interfaces,
+following the exact same pattern as Phase 5's `RunRepository` /
+`EvaluationRepository`: `RunHistoryRepository` (implemented today by
+`ArtifactRunHistoryRepository`) and `ComparisonRepository`
+(`save_comparison` / `get_comparison` / `list_comparisons`), which is
+**not** implemented yet — there is no SQLite or other persistent backend
+in this phase. `tests/regression/test_repository.py` proves both
+interfaces are fully implementable via minimal in-memory adapters. When
+persisted comparison history is needed, it's a new adapter class against
+`ComparisonRepository`, not a change to `RegressionEngine` or any rule.
+
+### Extending the engine
+
+1. **New baseline logic:** implement `BaselineStrategy.resolve()` in a new
+   file under `baseline/`, pass an instance to `RegressionEngine(...)`.
+2. **New regression check:** implement `RegressionRule.evaluate()` (or
+   subclass `ThresholdMetricRule`) in a new file under `rules/`, call
+   `register_rule(...)`, import it from `rules/__init__.py`.
+3. **New severity level:** call `register_severity(name, rank)` — no
+   engine or rule changes required.
+4. **New persisted storage:** implement `RunHistoryRepository` or
+   `ComparisonRepository` against a real database; nothing that depends on
+   the abstract interface needs to change.
+
+None of these require touching `engine.py`, `diff.py`, or `severity.py`.
 
 ## Docker
 

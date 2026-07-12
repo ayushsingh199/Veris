@@ -20,8 +20,8 @@ from tests.evaluation.conftest import (
     make_response,
 )
 from tests.llm.conftest import write_prompt
-from veris.evaluation.artifacts import FileSystemArtifactRepository
 from veris.evaluation.exceptions import TaskNotRegisteredError
+from veris.evaluation.filesystem_artifacts import FileSystemArtifactRepository
 from veris.evaluation.models import EvaluationTask
 from veris.evaluation.runner import EvaluationRunner
 from veris.evaluation.task_registry import register_task_handler

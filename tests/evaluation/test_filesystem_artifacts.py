@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from veris.evaluation.artifacts import FileSystemArtifactRepository
 from veris.evaluation.exceptions import ArtifactNotFoundError
+from veris.evaluation.filesystem_artifacts import FileSystemArtifactRepository
 from veris.evaluation.models import EvaluationTask, PredictionRecord
 from veris.evaluation.results import EvaluationResult, EvaluationSummary, MetricResult
 
@@ -132,3 +132,108 @@ def test_save_creates_base_dir_if_missing(tmp_path: Path) -> None:
     repository.save(result)
 
     assert (base_dir / result.run_id / "manifest.json").is_file()
+
+
+def test_list_runs_returns_saved_run_ids(tmp_path: Path) -> None:
+    """list_runs() returns every run id with saved artifacts."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    repository.save(_make_result("run-1"))
+    repository.save(_make_result("run-2"))
+
+    assert set(repository.list_runs()) == {"run-1", "run-2"}
+
+
+def test_list_runs_empty_when_base_dir_missing(tmp_path: Path) -> None:
+    """list_runs() returns an empty list when the base directory doesn't exist."""
+    repository = FileSystemArtifactRepository(tmp_path / "does-not-exist")
+
+    assert repository.list_runs() == []
+
+
+def test_list_runs_ignores_directories_without_a_manifest(tmp_path: Path) -> None:
+    """list_runs() ignores subdirectories that aren't complete runs."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    repository.save(_make_result("run-1"))
+    (tmp_path / "not-a-run").mkdir()
+
+    assert repository.list_runs() == ["run-1"]
+
+
+def test_load_task_round_trips(tmp_path: Path) -> None:
+    """load_task() returns the same task that was saved."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    result = _make_result()
+    repository.save(result)
+
+    task = repository.load_task(result.run_id)
+
+    assert task == result.task
+
+
+def test_load_task_raises_for_unknown_run(tmp_path: Path) -> None:
+    """load_task() raises ArtifactNotFoundError for an unsaved run id."""
+    repository = FileSystemArtifactRepository(tmp_path)
+
+    with pytest.raises(ArtifactNotFoundError):
+        repository.load_task("never-saved")
+
+
+def test_load_summary_round_trips(tmp_path: Path) -> None:
+    """load_summary() returns the same summary that was saved."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    result = _make_result()
+    repository.save(result)
+
+    summary = repository.load_summary(result.run_id)
+
+    assert summary == result.summary
+
+
+def test_load_summary_raises_for_unknown_run(tmp_path: Path) -> None:
+    """load_summary() raises ArtifactNotFoundError for an unsaved run id."""
+    repository = FileSystemArtifactRepository(tmp_path)
+
+    with pytest.raises(ArtifactNotFoundError):
+        repository.load_summary("never-saved")
+
+
+def test_load_predictions_round_trips(tmp_path: Path) -> None:
+    """load_predictions() returns the same predictions that were saved."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    result = _make_result()
+    repository.save(result)
+
+    predictions = repository.load_predictions(result.run_id)
+
+    assert predictions == result.predictions
+
+
+def test_load_predictions_raises_for_unknown_run(tmp_path: Path) -> None:
+    """load_predictions() raises ArtifactNotFoundError for an unsaved run id."""
+    repository = FileSystemArtifactRepository(tmp_path)
+
+    with pytest.raises(ArtifactNotFoundError):
+        repository.load_predictions("never-saved")
+
+
+def test_load_result_round_trips(tmp_path: Path) -> None:
+    """load_result() reconstructs an equivalent EvaluationResult, including log lines."""
+    repository = FileSystemArtifactRepository(tmp_path)
+    result = _make_result()
+    repository.save(result)
+
+    loaded = repository.load_result(result.run_id)
+
+    assert loaded.run_id == result.run_id
+    assert loaded.task == result.task
+    assert loaded.summary == result.summary
+    assert loaded.predictions == result.predictions
+    assert loaded.log_lines == result.log_lines
+
+
+def test_load_result_raises_for_unknown_run(tmp_path: Path) -> None:
+    """load_result() raises ArtifactNotFoundError for an unsaved run id."""
+    repository = FileSystemArtifactRepository(tmp_path)
+
+    with pytest.raises(ArtifactNotFoundError):
+        repository.load_result("never-saved")

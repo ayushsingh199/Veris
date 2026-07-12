@@ -13,8 +13,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from veris.llm.config import LLMSettings
 
 
 @dataclass(frozen=True)
@@ -43,10 +47,27 @@ class CompletionResponse:
 class LLMClient(ABC):
     """Abstract interface for structured LLM completions.
 
-    Concrete adapters (e.g. `OpenAIClient`) implement this interface so
-    that application-layer code depends only on the abstraction, never on
-    a specific provider SDK.
+    Concrete providers (e.g. `OpenAIProvider`, `MockProvider`) implement
+    this interface so that application-layer code (`CustomerSupportClassifier`,
+    `LLMFactory`) depends only on the abstraction, never on a specific
+    provider SDK or construction detail.
     """
+
+    @classmethod
+    @abstractmethod
+    def from_settings(cls, settings: LLMSettings) -> LLMClient:
+        """Construct this provider from LLM configuration.
+
+        This is what lets `LLMFactory` build any registered provider
+        generically, without knowing each provider's own construction
+        requirements (SDK client setup, credentials, etc.).
+
+        Args:
+            settings: LLM configuration (model, timeouts, retries, pricing, ...).
+
+        Returns:
+            A ready-to-use instance of this provider.
+        """
 
     @abstractmethod
     async def complete(self, request: CompletionRequest) -> CompletionResponse:

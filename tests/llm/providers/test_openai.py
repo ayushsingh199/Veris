@@ -1,4 +1,4 @@
-"""Tests for OpenAIClient: success, retries, timeouts, and bad responses.
+"""Tests for OpenAIProvider: success, retries, timeouts, and bad responses.
 
 The OpenAI SDK is always mocked here — no real API calls are made.
 """
@@ -19,10 +19,10 @@ from tests.llm.conftest import (
     make_rate_limit_error,
     make_timeout_error,
 )
-from veris.llm.client import CompletionRequest
+from veris.llm.base import CompletionRequest
 from veris.llm.exceptions import InvalidLLMResponse, LLMTimeoutError, ProviderError
 from veris.llm.models import ClassificationSchema
-from veris.llm.openai_client import OpenAIClient
+from veris.llm.providers.openai import OpenAIProvider
 
 
 def _make_raw_completion(
@@ -55,8 +55,8 @@ def _make_sdk_client(parse_mock: AsyncMock) -> AsyncOpenAI:
     return cast(AsyncOpenAI, sdk_client)
 
 
-def _make_client(parse_mock: AsyncMock, *, max_retries: int = 2) -> OpenAIClient:
-    return OpenAIClient(
+def _make_client(parse_mock: AsyncMock, *, max_retries: int = 2) -> OpenAIProvider:
+    return OpenAIProvider(
         sdk_client=_make_sdk_client(parse_mock),
         timeout_seconds=5.0,
         max_retries=max_retries,

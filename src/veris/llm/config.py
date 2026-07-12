@@ -31,6 +31,14 @@ class LLMSettings(BaseSettings):
         extra="ignore",
     )
 
+    provider: str = Field(
+        default="mock",
+        description=(
+            "Registered LLM provider name (see veris.llm.registry), e.g. "
+            "'openai', 'anthropic', or 'mock'. Defaults to 'mock' so local "
+            "development and tests never require an API key or network access."
+        ),
+    )
     model_name: str = Field(default="gpt-4o-mini", description="Default OpenAI chat model.")
     temperature: float = Field(default=0.2, description="Default sampling temperature.")
     max_tokens: int = Field(default=512, description="Default max completion tokens.")
@@ -48,6 +56,29 @@ class LLMSettings(BaseSettings):
     pricing_output_per_1k: float = Field(
         default=0.0006, description="USD cost per 1,000 output tokens."
     )
+
+    @field_validator("provider")
+    @classmethod
+    def _validate_provider_not_blank(cls, value: str) -> str:
+        """Ensure the provider name is not blank.
+
+        Deliberately not restricted to a closed set of literals here: the
+        provider registry (not this settings model) is the source of truth
+        for which names are valid, so new providers never require a change
+        to `LLMSettings`.
+
+        Args:
+            value: The raw `provider` field value.
+
+        Returns:
+            The validated value.
+
+        Raises:
+            ValueError: If the value is blank.
+        """
+        if not value.strip():
+            raise ValueError("provider must not be blank")
+        return value
 
     @field_validator("temperature")
     @classmethod

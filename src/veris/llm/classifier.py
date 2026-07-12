@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 
-from veris.llm.client import CompletionRequest, LLMClient
+from veris.llm.base import CompletionRequest, LLMClient
 from veris.llm.exceptions import InvalidLLMResponse
 from veris.llm.models import ClassificationResult, ClassificationSchema, EmailInput
 from veris.llm.pricing import ModelPricing, calculate_cost

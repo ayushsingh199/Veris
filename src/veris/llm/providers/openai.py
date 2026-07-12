@@ -2,7 +2,7 @@
 
 This is the only module in `veris.llm` that imports the `openai` SDK.
 Raw SDK exceptions are translated to our typed exceptions at the boundary;
-callers of `OpenAIClient.complete()` never see an `openai.*` exception.
+callers of `OpenAIProvider.complete()` never see an `openai.*` exception.
 """
 
 from __future__ import annotations
@@ -14,13 +14,15 @@ from typing import Any
 import openai
 from openai import AsyncOpenAI
 
-from veris.llm.client import CompletionRequest, CompletionResponse, LLMClient
+from veris.llm.base import CompletionRequest, CompletionResponse, LLMClient
+from veris.llm.config import LLMSettings
 from veris.llm.exceptions import (
     InvalidLLMResponse,
     LLMTimeoutError,
     ProviderError,
     RetryLimitExceeded,
 )
+from veris.llm.registry import register_provider
 from veris.llm.retry import RetryPolicy
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,7 +38,7 @@ _RETRYABLE_EXCEPTIONS: tuple[type[Exception], ...] = (
 )
 
 
-class OpenAIClient(LLMClient):
+class OpenAIProvider(LLMClient):
     """`LLMClient` implementation backed by the official OpenAI Python SDK."""
 
     def __init__(
@@ -47,7 +49,7 @@ class OpenAIClient(LLMClient):
         max_retries: int,
         base_backoff_seconds: float,
     ) -> None:
-        """Initialize the client.
+        """Initialize the provider.
 
         Args:
             sdk_client: A configured `AsyncOpenAI` instance (or a
@@ -63,6 +65,27 @@ class OpenAIClient(LLMClient):
             max_retries=max_retries,
             base_delay_seconds=base_backoff_seconds,
             retryable_exceptions=_RETRYABLE_EXCEPTIONS,
+        )
+
+    @classmethod
+    def from_settings(cls, settings: LLMSettings) -> OpenAIProvider:
+        """Construct an `OpenAIProvider` from LLM settings.
+
+        Builds a default `AsyncOpenAI` SDK client, which reads its API key
+        from the standard `OPENAI_API_KEY` environment variable.
+
+        Args:
+            settings: LLM configuration (timeout, retries, backoff).
+
+        Returns:
+            A ready-to-use `OpenAIProvider`.
+        """
+        sdk_client = AsyncOpenAI(timeout=settings.timeout_seconds)
+        return cls(
+            sdk_client=sdk_client,
+            timeout_seconds=settings.timeout_seconds,
+            max_retries=settings.max_retries,
+            base_backoff_seconds=settings.base_backoff_seconds,
         )
 
     async def complete(self, request: CompletionRequest) -> CompletionResponse:
@@ -163,3 +186,6 @@ class OpenAIClient(LLMClient):
             total_tokens=usage.total_tokens,
             latency_ms=latency_ms,
         )
+
+
+register_provider("openai", OpenAIProvider)

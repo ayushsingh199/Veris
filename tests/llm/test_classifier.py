@@ -9,8 +9,8 @@ import pytest
 from pydantic import BaseModel
 
 from tests.llm.conftest import write_prompt
+from veris.llm.base import CompletionResponse, LLMClient
 from veris.llm.classifier import CustomerSupportClassifier
-from veris.llm.client import CompletionResponse, LLMClient
 from veris.llm.exceptions import InvalidLLMResponse
 from veris.llm.models import ClassificationSchema, EmailInput
 from veris.llm.pricing import ModelPricing

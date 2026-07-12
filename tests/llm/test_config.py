@@ -14,6 +14,14 @@ def test_defaults_are_valid() -> None:
 
     assert settings.model_name == "gpt-4o-mini"
     assert settings.prompt_version is None
+    assert settings.provider == "mock"
+
+
+@pytest.mark.parametrize("provider", ["", "   "])
+def test_rejects_blank_provider(provider: str) -> None:
+    """A blank provider name is rejected."""
+    with pytest.raises(ValidationError):
+        LLMSettings(_env_file=None, provider=provider)
 
 
 @pytest.mark.parametrize("temperature", [-0.1, 2.1])

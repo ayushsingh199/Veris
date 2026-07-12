@@ -1,6 +1,6 @@
 """Typed exceptions for the LLM abstraction layer.
 
-Adapters (e.g. `OpenAIClient`) must catch provider SDK exceptions and
+Providers (e.g. `OpenAIProvider`) must catch provider SDK exceptions and
 re-raise one of these instead, so no raw SDK exception ever crosses the
 `LLMClient` boundary.
 
@@ -38,3 +38,7 @@ class InvalidLLMResponse(LLMError):
     Never retried: a malformed response for a given input is a deterministic
     failure, not a transient one.
     """
+
+
+class ProviderNotRegisteredError(LLMError):
+    """Raised when `LLMFactory` or the registry is asked for an unknown provider name."""

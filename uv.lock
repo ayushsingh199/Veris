@@ -705,6 +705,7 @@ name = "veris"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "httpx" },
     { name = "jinja2" },
     { name = "openai" },
     { name = "plotly" },
@@ -728,6 +729,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.27,<1" },
     { name = "jinja2", specifier = ">=3.1,<4" },
     { name = "openai", specifier = ">=2.0,<3" },
     { name = "plotly", specifier = ">=5.24,<6" },

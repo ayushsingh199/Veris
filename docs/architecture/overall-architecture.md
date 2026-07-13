@@ -6,11 +6,13 @@ depends on `prompts`, `golden_dataset`, and `llm`; `storage` depends on
 both `evaluation` and `regression` (it persists runs *and* comparisons),
 but neither of those packages depends on `storage` back; `reporting`
 depends on the plain models `evaluation`, `regression`, and `storage`
-already produce, but none of those three packages know `reporting`
-exists. Nothing in Phases 1-7 changed to gain a dashboard. No layer knows
-email classification is the only task in use today — that knowledge lives
-entirely in `EmailClassificationTaskHandler` and the golden dataset
-content.
+already produce; `notifications` depends on `regression` (comparisons)
+and `RunMetadata` (run history, however it was loaded), the same
+"consume plain models, never the source" contract every layer above
+`evaluation` follows. Nothing in Phases 1-8 changed to gain monitoring.
+No layer knows email classification is the only task in use today — that
+knowledge lives entirely in `EmailClassificationTaskHandler` and the
+golden dataset content.
 
 ```mermaid
 flowchart TB
@@ -60,6 +62,13 @@ flowchart TB
         RENDERER["HtmlRenderer + exporters/"]
     end
 
+    subgraph P9["Phase 9 — veris.notifications"]
+        DRIFTENGINE["DriftEngine"]
+        ALERTPOLICIES["policies/ + AlertEvaluator"]
+        TEMPLATES["templates/"]
+        NOTIFYDISPATCH["NotificationDispatcher<br/>(+ Deduplicator)"]
+    end
+
     PROMPTS --> PROMPTLOADER
     DATASET --> DATASETLOADER
     PROMPTLOADER --> RUNNER
@@ -85,6 +94,11 @@ flowchart TB
     REQUEST --> BUILDER
     BUILDER --> CHARTS
     BUILDER --> RENDERER
+    SQLITESTORE -.->|"RunMetadata history"| DRIFTENGINE
+    ENGINE -.->|"RegressionResult"| ALERTPOLICIES
+    DRIFTENGINE --> ALERTPOLICIES
+    ALERTPOLICIES --> TEMPLATES
+    TEMPLATES --> NOTIFYDISPATCH
 
     classDef data fill:#e8f0fe,stroke:#4a6fa5
     classDef phase fill:#fff,stroke:#888
@@ -95,8 +109,9 @@ flowchart TB
 can be deleted entirely and `evaluation` still works standalone; `llm` can
 gain a new provider without `evaluation` or `regression` changing; a new
 task (SQL generation, RAG) is a new `TaskHandler`, not a change to
-`EvaluationRunner`. `storage` and `reporting` are additive the same way:
-the dashed arrows show that `EvaluationRunner`, `RegressionEngine`, and
-`SQLiteRunStore` produce or hold the models `ReportRequest` bundles, but
-none of them construct or require a `ReportBuilder` — every earlier
-phase's zero-config default is unchanged.
+`EvaluationRunner`. `storage`, `reporting`, and `notifications` are
+additive the same way: the dashed arrows show that `EvaluationRunner`,
+`RegressionEngine`, and `SQLiteRunStore` produce or hold the models these
+later layers consume, but none of them construct or require a
+`ReportBuilder` or a `NotificationDispatcher` — every earlier phase's
+zero-config default is unchanged.

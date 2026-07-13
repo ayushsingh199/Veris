@@ -2,20 +2,24 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 8 — HTML reporting and visualization. Phase 1 laid down
-> project infrastructure; Phase 2 added versioned prompt storage; Phase 3
-> added an LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
-> provider registry/factory and a hand-curated golden dataset; Phase 5
-> added a task-agnostic `EvaluationRunner` with a pluggable metric system
-> and artifact persistence; Phase 6 added run history, pluggable baseline
-> selection, a diff engine, pluggable regression rules, and severity
-> scoring; Phase 7 added `RunStore` — a backend-agnostic persistence port
-> — and `SQLiteRunStore`, its first concrete backend; Phase 8 adds
-> `veris.reporting`, which turns an evaluation run (plus an optional
-> regression comparison and run history) into a standalone, dependency-free
-> HTML dashboard, with JSON and Markdown export alongside it. Nothing in
-> Phases 1-7 changed to gain a dashboard — `ReportBuilder` only ever
-> consumes plain models those phases already produce.
+> **Status:** Phase 9 — notification platform and drift detection. Phase 1
+> laid down project infrastructure; Phase 2 added versioned prompt
+> storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
+> Phase 4 added a provider registry/factory and a hand-curated golden
+> dataset; Phase 5 added a task-agnostic `EvaluationRunner` with a
+> pluggable metric system and artifact persistence; Phase 6 added run
+> history, pluggable baseline selection, a diff engine, pluggable
+> regression rules, and severity scoring; Phase 7 added `RunStore` — a
+> backend-agnostic persistence port — and `SQLiteRunStore`, its first
+> concrete backend; Phase 8 added `veris.reporting`, turning an evaluation
+> run into a standalone HTML/JSON/Markdown report; Phase 9 adds
+> `veris.notifications` — a provider-agnostic alerting platform
+> (`SlackChannel`, `WebhookChannel`, `ConsoleChannel`), a `DriftEngine` for
+> gradual-degradation detection over `RunStore` history, five pluggable
+> `AlertPolicy` implementations, reusable notification templates, and
+> cooldown/rate-limit deduplication plus digest summaries to prevent alert
+> spam. Nothing in Phases 1-8 changed to gain monitoring — every input is
+> a plain model those phases already produce.
 
 ## Requirements
 
@@ -196,6 +200,27 @@ Call `configure_logging()` once at process start-up. Output format
 │       └── static/                              # Inlined into the rendered document
 │           ├── report.css                          # Cards, tables, badges, dark mode, diff highlighting
 │           └── report.js                            # Dark-mode toggle, sticky-nav highlighting
+│   └── notifications/                # Notification platform + drift detection (code)
+│       ├── models.py                    # NotificationMessage, NotificationResult
+│       ├── channel.py                    # NotificationChannel interface (port)
+│       ├── dispatcher.py                  # NotificationDispatcher (fan-out, failure isolation)
+│       ├── dedup.py                        # Deduplicator (cooldown, rate limit, suppression, grouping)
+│       ├── digest.py                        # NotificationDigest model + build_digest()
+│       ├── config.py                         # NotificationConfig (VERIS_NOTIFICATIONS_ prefix)
+│       ├── exceptions.py                      # Domain error hierarchy
+│       ├── evaluator.py                        # AlertEvaluator (failure-isolated, combine_severities)
+│       ├── channels/                            # Self-contained NotificationChannel implementations
+│       │   ├── _http.py                            # Shared POST helper (Slack + Webhook)
+│       │   └── {console,mock,slack,webhook}.py
+│       ├── drift/                                # Windowed trend / gradual degradation detection
+│       │   ├── models.py                            # DriftResult
+│       │   └── engine.py                             # DriftEngine
+│       ├── policies/                             # 5 pluggable AlertPolicy implementations
+│       │   ├── base.py                             # AlertPolicy, AlertContext, AlertDecision, AbsoluteMetricThresholdPolicy
+│       │   └── {regression,severity,latency,cost,drift}.py
+│       └── templates/                            # Presentation-independent notification templates
+│           ├── base.py                             # NotificationTemplate interface (port)
+│           └── {evaluation_completed,regression,drift_warning,system_error,daily_summary}.py
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
@@ -1251,6 +1276,216 @@ metrics/rules/providers pattern from earlier phases —
 `register_exporter(name, fn)` — so PDF export later is one new module
 (`exporters/pdf.py`) calling `register_exporter("pdf", ...)`, imported
 from `exporters/__init__.py`; `export_report()` itself never changes.
+
+## Notification platform and drift detection
+
+`src/veris/notifications/` turns Veris from a passive reporting tool into
+an active monitoring one: it detects regressions and gradual quality
+degradation and notifies engineers automatically. Every input is a plain
+model earlier phases already produce (`RegressionResult`, `RunMetadata`
+from `RunStore` history) — nothing here recomputes a metric or a
+regression rule, and nothing here is Slack-specific. Diagrams:
+[`notification-platform.md`](docs/architecture/notification-platform.md).
+
+### Notification architecture
+
+```python
+from veris.notifications import NotificationMessage, NotificationDispatcher
+from veris.notifications.channels import ConsoleChannel
+
+message = NotificationMessage(
+    title="Regression Detected: email_classification",
+    body="...",
+    severity="CRITICAL",       # a registered severity — the same rank registry from Phase 6
+    summary_fields={"Task": "email_classification"},
+    links={"Report": "https://reports/run-42"},
+    created_at=...,
+)
+dispatcher = NotificationDispatcher([ConsoleChannel()])
+results = await dispatcher.dispatch(message)  # list[NotificationResult]
+```
+
+| Component | Responsibility |
+|---|---|
+| `NotificationMessage` | Presentation-neutral: title, body, severity, key/value fields, links. No provider ever leaks into this model. |
+| `NotificationResult` | One channel's outcome: success, error, timestamp, channel-specific response metadata. |
+| `NotificationChannel` | The port every provider implements: one abstract async `send()`. |
+| `NotificationDispatcher` | Fans one message out to every configured channel concurrently, isolating each channel's failure into a `NotificationResult` rather than raising. |
+| `NotificationConfig` | `VERIS_NOTIFICATIONS_`-prefixed settings: enabled channels, Slack/webhook URLs, dedup/rate-limit tuning. |
+| `NotificationTemplate` | Builds a `NotificationMessage` from typed domain data; never formats for a specific channel. |
+
+A channel that raises inside `send()` never aborts the fan-out —
+`NotificationDispatcher._send_one` catches it and synthesizes a failed
+`NotificationResult`, the same failure-isolation discipline
+`PredictionExecutor` and `RegressionEngine._evaluate_rules` already use.
+
+### Providers
+
+```python
+from veris.notifications.channels import ConsoleChannel, MockChannel, SlackChannel, WebhookChannel
+
+SlackChannel("https://hooks.slack.com/services/...")   # Incoming Webhook, Block Kit payload
+WebhookChannel("https://example.com/hook", headers={"Authorization": "Bearer ..."})
+ConsoleChannel()   # prints to stdout; zero configuration
+MockChannel()      # records sent messages in memory; used throughout the test suite
+```
+
+`SlackChannel` and `WebhookChannel` share one small HTTP POST helper
+(`channels/_http.py`) built on `httpx.AsyncClient` — both accept an
+injected client, which is how every test in this repository exercises
+them against `httpx.MockTransport` instead of a real network call. No
+test in `tests/notifications/` ever sends a real Slack message.
+`NotificationDispatcher` accepts any list of channels, so Slack, a
+generic webhook, and the console can all be active — and receive the same
+message — simultaneously.
+
+### Alert policies
+
+```python
+from veris.notifications.policies import (
+    AlertContext, RegressionAlertPolicy, SeverityAlertPolicy,
+    LatencyAlertPolicy, CostAlertPolicy, DriftAlertPolicy,
+)
+from veris.notifications.evaluator import AlertEvaluator
+
+context = AlertContext(run_metadata=..., regression=comparison, drift=drift_result)
+evaluator = AlertEvaluator([RegressionAlertPolicy(), SeverityAlertPolicy(), DriftAlertPolicy()])
+decisions = evaluator.evaluate(context)           # list[AlertDecision], failures isolated
+overall = evaluator.overall_severity(decisions)   # combine_severities(), same registry as Phase 6
+```
+
+Every policy implements `AlertPolicy.evaluate(context: AlertContext) -> AlertDecision`
+and reads only the slice of `AlertContext` it needs, returning
+`should_alert=False, severity="PASS"` — never raising — when its
+required data isn't present:
+
+| Policy | Reacts to | Judges |
+|---|---|---|
+| `RegressionAlertPolicy` | `context.regression` | The comparison's magnitude — regression score and new-failure count, independent of the rules' own severity. |
+| `SeverityAlertPolicy` | `context.regression` | The regression engine's own `overall_severity` verdict directly. |
+| `LatencyAlertPolicy` | `context.run_metadata` | The latest run's absolute average latency against configurable warning/critical thresholds. |
+| `CostAlertPolicy` | `context.run_metadata` | The latest run's absolute total cost against configurable warning/critical thresholds. |
+| `DriftAlertPolicy` | `context.drift` | Whether a `DriftEngine` trend analysis crossed its degradation threshold — the only policy reacting to a multi-run trend rather than a single run or comparison. |
+
+`LatencyAlertPolicy` and `CostAlertPolicy` both subclass
+`AbsoluteMetricThresholdPolicy` (`policies/base.py`) — the absolute-value
+counterpart to `ThresholdMetricRule` from Phase 6, which compares a
+*change*; this compares one run's own value. `AlertEvaluator.evaluate()`
+wraps every policy call in try/except, logging and skipping a policy that
+raises rather than aborting the others, then combines every alerting
+decision's severity with the exact same `combine_severities()` function
+`RegressionEngine` uses — notification severity and regression severity
+are never two different concepts sharing the same three names.
+
+### Drift engine
+
+```python
+from veris.notifications.drift import DriftEngine
+
+engine = DriftEngine(degradation_threshold=0.05)
+result = engine.analyze_accuracy(history, window=5)  # DriftResult | None
+
+result.trend           # "improving" | "degrading" | "stable"
+result.is_degrading    # True only once the change also clears degradation_threshold
+result.recent_average  # moving average over the most recent `window` runs
+result.previous_average
+result.percent_change  # (recent - previous) / previous, or None if previous_average is 0
+```
+
+`DriftEngine` operates entirely on `list[RunMetadata]` — the same
+lightweight shape `RunStore.query_runs()` / `list_runs()` already
+return — and never recomputes a metric; it only reads
+`RunMetadata.metric_values`, which `EvaluationRunner`'s metrics already
+computed. One generic `analyze()` method (rolling/moving average,
+windowed computation, trend classification) powers three named
+convenience wrappers — `analyze_accuracy()`, `analyze_latency()`,
+`analyze_cost()` — mirroring the shared-helper-plus-thin-wrappers pattern
+`charts/trends.py` already established in Phase 8. `trend` and
+`is_degrading` are deliberately separate fields: a small wobble is
+classified as `"degrading"` as soon as it points the wrong way, but
+`is_degrading` (what `DriftAlertPolicy` actually reacts to) only trips
+once the change clears `degradation_threshold` — this is "gradual,
+sustained degradation," not "one noisy run."
+
+### Notification templates
+
+```python
+from veris.notifications.templates import (
+    EvaluationCompletedTemplate, RegressionTemplate, SlowDriftWarningTemplate,
+    SystemErrorTemplate, DailySummaryTemplate,
+)
+
+RegressionTemplate(regression_result, report_url="https://reports/run-42").render()
+```
+
+Every template implements `NotificationTemplate.render() -> NotificationMessage`
+and is constructed with whatever typed domain data it needs — mirroring
+`BaselineStrategy`/`RegressionRule` from Phase 6 (construct with context,
+then produce output). None of them format for a specific channel; that
+stays entirely inside `NotificationChannel`.
+
+| Template | Built from | Severity |
+|---|---|---|
+| `EvaluationCompletedTemplate` | `EvaluationSummary` | Always `PASS` — informational, not an alert. |
+| `RegressionTemplate` | `RegressionResult` | Matches `RegressionSummary.overall_severity` exactly. Covers both "Regression Detected" and "Critical Regression" from one class — same data shape, the title's tone follows the severity already on the result. |
+| `SlowDriftWarningTemplate` | `DriftResult` | Always `WARNING` — a gradual signal, distinct from a single-run `CRITICAL` regression. |
+| `SystemErrorTemplate` | An `Exception` (or plain string) + context dict | Always `CRITICAL`. The only template reporting on Veris' own health, not a model's results. |
+| `DailySummaryTemplate` | `NotificationDigest` | Matches the digest's `overall_severity`. |
+
+Every template sets `metadata["dedup_key"]` explicitly (e.g.
+`f"regression:{task_name}:{candidate_run_id}"`) rather than relying on
+`NotificationMessage`'s title-based fallback — this is what makes
+deduplication actually scope correctly per run/task/metric instead of
+colliding on generic titles.
+
+### Deduplication
+
+```python
+from datetime import timedelta
+from veris.notifications import Deduplicator, NotificationDispatcher
+
+dedup = Deduplicator(cooldown=timedelta(hours=1), rate_limit_count=10, rate_limit_window=timedelta(hours=1))
+dispatcher = NotificationDispatcher([...], deduplicator=dedup)
+```
+
+`Deduplicator` is purely in-memory, keyed off `NotificationMessage.dedup_key`:
+
+- **Cooldown** — a second message sharing a dedup key within `cooldown` is suppressed (duplicate suppression is the same mechanism as cooldown: an identical alert firing again immediately *is* a duplicate).
+- **Rate limiting** — no more than `rate_limit_count` sends per dedup key within `rate_limit_window`, regardless of cooldown.
+- **Grouping** — `group_key()` clusters messages by `metadata["task_name"]` (falling back to the dedup key), for callers that want to batch related alerts before digesting them.
+
+`NotificationDispatcher.dispatch()` checks `should_send()` before
+contacting any channel and calls `record_sent()` immediately after
+deciding to proceed — a suppressed message returns `[]` and never reaches
+a single channel. This is deliberately a *different* anti-spam mechanism
+from the digest below: `Deduplicator` stops the *same* alert repeating
+too soon; digesting stops *many different* alerts from becoming many
+different messages.
+
+### Digest
+
+```python
+from veris.notifications.digest import build_digest
+from veris.notifications.templates import DailySummaryTemplate
+
+digest = build_digest(
+    "email_classification",
+    recent_comparisons,           # list[RegressionResult]
+    drift_results=[drift_result], # optional, enriches the trend summary
+    report_links={"run-42": "https://reports/run-42"},
+)
+message = DailySummaryTemplate(digest).render()
+```
+
+`NotificationDigest` rolls up a task's recent comparisons into one
+periodic summary instead of one notification per regression:
+
+- **Run information** — `task_name`, `runs_evaluated`.
+- **Overall verdict** — `overall_severity`, computed with `combine_severities()` across every covered comparison.
+- **Regression / improvement counts** — `regressions_detected` (new failures or non-PASS severity), `improvements_detected` (resolved failures with no new ones).
+- **Top failing metrics** — the metric names whose rule failed most often across the covered comparisons, worst first.
+- **Report links** — `run_id -> URL`, passed through unchanged.
+- **Trend summary** — a one-sentence human summary; prioritizes a degrading `DriftResult` over per-comparison severity when both are available.
 
 ## Docker
 

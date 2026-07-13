@@ -1,12 +1,13 @@
 # Veris Architecture
 
-Diagrams covering the system as of Phase 8. Rendered natively by GitHub —
+Diagrams covering the system as of Phase 9. Rendered natively by GitHub —
 no external tooling required.
 
-1. [Overall Architecture](overall-architecture.md) — how the eight subsystems (`prompts`, `golden_dataset`, `llm`, `evaluation`, `regression`, `storage`, `reporting`) fit together, phase by phase.
+1. [Overall Architecture](overall-architecture.md) — how the nine subsystems (`prompts`, `golden_dataset`, `llm`, `evaluation`, `regression`, `storage`, `reporting`, `notifications`) fit together, phase by phase.
 2. [Evaluation Pipeline](evaluation-pipeline.md) — what happens inside `EvaluationRunner.run()`.
 3. [Provider Architecture](provider-architecture.md) — how `LLMFactory` and the provider registry keep the LLM layer vendor-agnostic.
 4. [Regression Engine](regression-engine.md) — how `RegressionEngine.compare()` resolves a baseline, diffs two runs, and evaluates rules.
 5. [Repository Pattern](repository-pattern.md) — the port/adapter pattern used consistently across every subsystem.
 6. [Persistent Storage](persistent-storage.md) — `RunStore`, its SQLite backend, and how `save_run` stays a single transaction.
 7. [Reporting Layer](reporting-layer.md) — the ViewModel pipeline, the chart pipeline, and how standalone HTML gets generated.
+8. [Notification Platform](notification-platform.md) — the alert lifecycle, the drift detection pipeline, and how deduplication/digesting prevent alert spam.

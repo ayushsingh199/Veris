@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veris Report — {{ report.overview.task_name }} ({{ report.overview.run_id }})</title>
+  <style>{{ css | safe }}</style>
+  {% if plotly_js %}<script>{{ plotly_js | safe }}</script>{% endif %}
+</head>
+<body>
+  <div class="report-layout">
+    <nav class="report-nav">
+      <h1>Veris Report</h1>
+      <button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
+      <ul>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#metrics">Metrics</a></li>
+        {% if report.regression %}<li><a href="#regression">Regression Summary</a></li>{% endif %}
+        {% if report.rule_results %}<li><a href="#rule-results">Rule Results</a></li>{% endif %}
+        <li><a href="#predictions">Prediction Diffs</a></li>
+        {% if report.charts.charts %}<li><a href="#charts">Charts</a></li>{% endif %}
+        {% if report.timeline %}<li><a href="#timeline">Timeline</a></li>{% endif %}
+        {% if report.artifacts %}<li><a href="#artifacts">Artifacts</a></li>{% endif %}
+        <li><a href="#run-metadata">Run Metadata</a></li>
+        {% if report.storage_metadata %}<li><a href="#storage-metadata">Storage Metadata</a></li>{% endif %}
+      </ul>
+    </nav>
+    <main class="report-main">
+      {% include "sections/overview.html" %}
+      {% include "sections/metrics.html" %}
+      {% if report.regression %}{% include "sections/regression.html" %}{% endif %}
+      {% if report.rule_results %}{% include "sections/rule_results.html" %}{% endif %}
+      {% include "sections/predictions.html" %}
+      {% if report.charts.charts %}{% include "sections/charts.html" %}{% endif %}
+      {% if report.timeline %}{% include "sections/timeline.html" %}{% endif %}
+      {% if report.artifacts %}{% include "sections/artifacts.html" %}{% endif %}
+      {% include "sections/run_metadata.html" %}
+      {% if report.storage_metadata %}{% include "sections/storage_metadata.html" %}{% endif %}
+
+      <footer class="report-footer">
+        Generated {{ report.generated_at_display }} · report schema v{{ manifest.schema_version }}
+        · report version {{ manifest.report_version }} · run {{ manifest.run_id }}
+      </footer>
+    </main>
+  </div>
+  <script>{{ js | safe }}</script>
+</body>
+</html>

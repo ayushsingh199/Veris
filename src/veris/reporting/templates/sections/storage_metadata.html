@@ -1,0 +1,27 @@
+<section id="storage-metadata" class="report-section">
+  <details class="card">
+    <summary>Storage Metadata</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Backend</div>
+        <div class="value mono">{{ report.storage_metadata.backend }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Schema version</div>
+        <div class="value">{{ report.storage_metadata.schema_version }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Migration version</div>
+        <div class="value">{{ report.storage_metadata.migration_version }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Created</div>
+        <div class="value">{{ report.storage_metadata.created_at_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Updated</div>
+        <div class="value">{{ report.storage_metadata.updated_at_display }}</div>
+      </div>
+    </div>
+  </details>
+</section>

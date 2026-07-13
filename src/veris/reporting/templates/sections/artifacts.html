@@ -1,0 +1,25 @@
+<section id="artifacts" class="report-section">
+  <details class="card">
+    <summary>Artifacts</summary>
+    <p class="mono" style="color: var(--text-muted); margin-top: 0;">{{ report.artifacts.artifact_dir }}</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Logical name</th>
+            <th>File</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for file in report.artifacts.files %}
+          <tr>
+            <td>{{ file.logical_name }}</td>
+            <td class="mono">{{ file.filename }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p style="color: var(--text-muted);">Created {{ report.artifacts.created_at_display }}</p>
+  </details>
+</section>

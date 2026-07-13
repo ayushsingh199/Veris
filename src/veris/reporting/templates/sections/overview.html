@@ -1,0 +1,45 @@
+{% import "sections/_macros.html" as m %}
+<section id="overview" class="report-section">
+  <details class="card" open>
+    <summary>Overview</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Status</div>
+        <div class="value">{{ m.badge(report.overview.status_badge) }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Task</div>
+        <div class="value mono">{{ report.overview.task_name }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Model</div>
+        <div class="value mono">{{ report.overview.model }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Provider</div>
+        <div class="value mono">{{ report.overview.provider }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Success rate</div>
+        <div class="value">{{ report.overview.success_rate_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Records</div>
+        <div class="value">{{ report.overview.successful_predictions }} / {{ report.overview.total_records }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Duration</div>
+        <div class="value">{{ report.overview.duration_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Started</div>
+        <div class="value">{{ report.overview.started_at_display }}</div>
+      </div>
+    </div>
+    <p class="mono" style="color: var(--text-muted); margin-top: 12px;">
+      run_id: {{ report.overview.run_id }}
+      {% if report.overview.prompt_version %} · prompt {{ report.overview.prompt_version }}{% endif %}
+      {% if report.overview.dataset_version %} · dataset {{ report.overview.dataset_version }}{% endif %}
+    </p>
+  </details>
+</section>

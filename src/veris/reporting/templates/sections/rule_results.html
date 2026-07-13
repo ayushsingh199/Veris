@@ -1,0 +1,28 @@
+{% import "sections/_macros.html" as m %}
+<section id="rule-results" class="report-section">
+  <details class="card" open>
+    <summary>Rule Results</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Outcome</th>
+            <th>Message</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.rule_results.rows %}
+          <tr>
+            <td class="mono">{{ row.rule_name }}</td>
+            <td>{{ m.badge(row.severity_badge) }}</td>
+            <td>{{ m.badge(row.pass_fail_badge) }}</td>
+            <td>{{ row.message }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>

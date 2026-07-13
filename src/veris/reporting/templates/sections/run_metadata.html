@@ -1,0 +1,40 @@
+<section id="run-metadata" class="report-section">
+  <details class="card">
+    <summary>Run Metadata</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Run ID</div>
+        <div class="value mono">{{ report.run_metadata.run_id }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Task</div>
+        <div class="value mono">{{ report.run_metadata.task_name }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Model</div>
+        <div class="value mono">{{ report.run_metadata.model }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Provider</div>
+        <div class="value mono">{{ report.run_metadata.provider }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Started</div>
+        <div class="value">{{ report.run_metadata.started_at_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Completed</div>
+        <div class="value">{{ report.run_metadata.completed_at_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Duration</div>
+        <div class="value">{{ report.run_metadata.duration_display }}</div>
+      </div>
+    </div>
+    {% if report.run_metadata.tags %}
+    <p style="margin-top: 12px;">
+      {% for tag in report.run_metadata.tags %}<span class="badge badge-info">{{ tag }}</span> {% endfor %}
+    </p>
+    {% endif %}
+  </details>
+</section>

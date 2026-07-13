@@ -1,0 +1,35 @@
+{% import "sections/_macros.html" as m %}
+<section id="predictions" class="report-section">
+  <details class="card" open>
+    <summary>Prediction Diffs</summary>
+    <p style="color: var(--text-muted); margin-top: 0;">
+      Showing {{ report.predictions.total_shown }} of {{ report.predictions.total_available }} predictions.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Record</th>
+            <th>Status</th>
+            <th>Expected</th>
+            <th>Actual</th>
+            <th>Latency</th>
+            <th>Error</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.predictions.rows %}
+          <tr class="{{ row.diff_class or '' }}">
+            <td class="mono">{{ row.record_id }}</td>
+            <td>{{ m.badge(row.status_badge) }}</td>
+            <td class="mono">{{ row.expected_display }}</td>
+            <td class="mono">{{ row.actual_display }}</td>
+            <td>{{ row.latency_display or "—" }}</td>
+            <td>{{ row.error or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>

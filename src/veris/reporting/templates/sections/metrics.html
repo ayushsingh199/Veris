@@ -1,0 +1,27 @@
+<section id="metrics" class="report-section">
+  <details class="card" open>
+    <summary>Metrics</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th>Value</th>
+            <th>Baseline</th>
+            <th>Delta</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in report.metrics.rows %}
+          <tr>
+            <td class="mono">{{ row.name }}</td>
+            <td>{{ row.display_value }}</td>
+            <td>{{ row.baseline_display_value or "—" }}</td>
+            <td class="{{ 'trend-' + row.trend if row.trend else '' }}">{{ row.delta_display or "—" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>

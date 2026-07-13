@@ -155,6 +155,10 @@ def run_row_to_metadata(run: RunRow, tags: list[str]) -> RunMetadata:
         metric_values={row.metric_name: row.value for row in run.metrics},
         artifact_dir=f"sqlite:{run.run_id}",
         labels=tags,
+        schema_version=run.schema_version,
+        migration_version=run.migration_version,
+        created_at=run.created_at,
+        updated_at=run.updated_at,
     )
 
 

@@ -1,0 +1,13 @@
+<section id="charts" class="report-section">
+  <details class="card" open>
+    <summary>Charts</summary>
+    <div class="chart-grid">
+      {% for chart in report.charts.charts.values() %}
+      <div class="chart-card">
+        <h3>{{ chart.title }}</h3>
+        {{ chart.html | safe }}
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+</section>

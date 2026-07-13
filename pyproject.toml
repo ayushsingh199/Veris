@@ -11,6 +11,8 @@ dependencies = [
     "pyyaml>=6.0,<7",
     "openai>=2.0,<3",
     "sqlalchemy>=2.0,<3",
+    "jinja2>=3.1,<4",
+    "plotly>=5.24,<6",
 ]
 
 [dependency-groups]
@@ -85,6 +87,10 @@ show_error_codes = true
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = "plotly.*"
+ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------
 # pytest

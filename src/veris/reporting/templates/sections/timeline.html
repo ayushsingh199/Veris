@@ -1,0 +1,28 @@
+{% import "sections/_macros.html" as m %}
+<section id="timeline" class="report-section">
+  <details class="card">
+    <summary>Timeline</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Started</th>
+            <th>Duration</th>
+            <th>Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in report.timeline.entries %}
+          <tr>
+            <td class="mono">{{ entry.run_id }}</td>
+            <td>{{ entry.started_at_display }}</td>
+            <td>{{ entry.duration_display }}</td>
+            <td>{{ m.badge(entry.status_badge) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>

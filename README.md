@@ -2,19 +2,20 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 7 — persistent RunStore with a SQLite backend. Phase 1
-> laid down project infrastructure; Phase 2 added versioned prompt
-> storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
-> Phase 4 added a provider registry/factory and a hand-curated golden
-> dataset; Phase 5 added a task-agnostic `EvaluationRunner` with a
-> pluggable metric system and artifact persistence; Phase 6 added run
-> history, pluggable baseline selection, a diff engine, pluggable
-> regression rules, and severity scoring; Phase 7 adds `RunStore` — a
-> backend-agnostic persistence port — and `SQLiteRunStore`, its first
-> concrete backend, giving every repository interface from Phases 5 and 6
-> a real implementation. `EvaluationRunner` and `RegressionEngine` keep
-> their zero-config filesystem defaults; `RunStore` is an additional,
-> opt-in backend, not a replacement.
+> **Status:** Phase 8 — HTML reporting and visualization. Phase 1 laid down
+> project infrastructure; Phase 2 added versioned prompt storage; Phase 3
+> added an LLM abstraction and `CustomerSupportClassifier`; Phase 4 added a
+> provider registry/factory and a hand-curated golden dataset; Phase 5
+> added a task-agnostic `EvaluationRunner` with a pluggable metric system
+> and artifact persistence; Phase 6 added run history, pluggable baseline
+> selection, a diff engine, pluggable regression rules, and severity
+> scoring; Phase 7 added `RunStore` — a backend-agnostic persistence port
+> — and `SQLiteRunStore`, its first concrete backend; Phase 8 adds
+> `veris.reporting`, which turns an evaluation run (plus an optional
+> regression comparison and run history) into a standalone, dependency-free
+> HTML dashboard, with JSON and Markdown export alongside it. Nothing in
+> Phases 1-7 changed to gain a dashboard — `ReportBuilder` only ever
+> consumes plain models those phases already produce.
 
 ## Requirements
 
@@ -165,6 +166,36 @@ Call `configure_logging()` once at process start-up. Output format
 │       │   └── store.py                          # SQLiteRunStore (RunStore + ComparisonRepository facade)
 │       ├── legacy_adapters.py                # SQLiteRunRepository, SQLiteEvaluationRepository, SQLiteRunHistoryRepository
 │       └── exporters.py                      # export_run_to_json, export_run_to_csv
+│   └── reporting/                    # HTML reporting and visualization (code)
+│       ├── models.py                    # ReportRequest, ReportManifest, ReportFormat
+│       ├── formatting.py                 # Shared display formatting (percent/ms/$/duration/badges)
+│       ├── builder.py                     # ReportBuilder (orchestrates sections + charts)
+│       ├── manifest.py                     # build_report_manifest()
+│       ├── renderer.py                      # HtmlRenderer (Jinja2, inlines CSS/JS/Plotly.js)
+│       ├── exceptions.py                     # Domain error hierarchy
+│       ├── view_models/                        # Typed, pre-formatted models templates render
+│       │   ├── badges.py                          # Badge
+│       │   ├── sections.py                         # OverviewSection, MetricSection, ... (9 sections)
+│       │   ├── charts.py                            # RenderedChart, ChartSection
+│       │   └── report.py                            # ReportViewModel (top-level)
+│       ├── sections/                            # 9 independent section builders (pure functions)
+│       │   └── {overview,metrics,regression,rule_results,predictions,artifacts,run_metadata,timeline,storage_metadata}.py
+│       ├── charts/                              # Plotly figure builders, independent of templates
+│       │   ├── base.py                            # render_chart(), CHART_VERSIONS
+│       │   ├── builder.py                          # build_chart_section() (orchestrates all 8)
+│       │   ├── trends.py                            # accuracy/latency/cost/token_usage trends (shared helper)
+│       │   ├── category_accuracy.py                  # Per-category accuracy breakdown
+│       │   ├── regression_charts.py                   # Regression timeline + severity distribution
+│       │   └── run_timeline.py                         # Run duration over time
+│       ├── exporters/                           # Self-registering HTML/JSON/Markdown exporters
+│       │   ├── registry.py                        # register_exporter(), export_report()
+│       │   ├── html.py, json_export.py, markdown.py
+│       ├── templates/                           # Jinja2 templates
+│       │   ├── report.html                        # Base layout: nav, includes, footer
+│       │   └── sections/*.html                      # One partial per section
+│       └── static/                              # Inlined into the rendered document
+│           ├── report.css                          # Cards, tables, badges, dark mode, diff highlighting
+│           └── report.js                            # Dark-mode toggle, sticky-nav highlighting
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/ci.yml      # Lint + test CI pipeline
@@ -1058,6 +1089,168 @@ storage dependency of its own.
 `sqlite:///./veris.db`). `create_default_run_store()` uses it when no
 explicit URL is passed, creating the schema on first use if it doesn't
 already exist.
+
+## Reporting (HTML dashboards)
+
+`src/veris/reporting/` is Veris' primary user-facing feature: it turns an
+`EvaluationResult` — plus, optionally, a `RegressionResult` and run
+history — into a standalone HTML dashboard that looks like an internal
+engineering tool, not a generated artifact. It never recomputes a metric
+or a regression rule; it only reads what Phases 5-7 already produced.
+Diagrams: [`reporting-layer.md`](docs/architecture/reporting-layer.md).
+
+### ReportBuilder
+
+```python
+from veris.reporting import ReportBuilder, ReportRequest
+
+request = ReportRequest(
+    result=evaluation_result,        # required: the run being reported on
+    regression=regression_result,     # optional: a baseline-vs-candidate comparison
+    run_metadata=run_metadata,        # optional: tags + storage bookkeeping, from a RunStore
+    artifact_manifest=manifest,       # optional: where this run's artifacts live
+    history=prior_runs,               # optional: for trend/timeline charts
+    comparison_history=prior_comparisons,  # optional: for regression charts
+)
+view_model = ReportBuilder().build(request)
+```
+
+`ReportRequest` is the *only* thing `ReportBuilder` depends on, and it's a
+plain bundle of Pydantic models already defined by `veris.evaluation` and
+`veris.regression` — never a live `RunStore`, never a filesystem path.
+Whoever constructs the request is responsible for loading that data
+first (e.g. from `RunStore.get_run()` / `.query_runs()` / `.get_comparison()`,
+or from `FileSystemArtifactRepository`), which is what keeps the
+reporting layer backend-agnostic: it works identically whether the data
+came from SQLite, the filesystem, or an in-memory test fixture.
+
+`ReportBuilder.build()` composes nine independent section builders and
+one chart-building step into a single `ReportViewModel` — **the only
+thing any template ever sees**. `EvaluationResult`, `RegressionResult`,
+and `RunMetadata` never reach a template.
+
+### View models
+
+Every section builder returns a typed, already-formatted view model —
+percentages are `"92.3%"` strings, not `0.923` floats; severities are
+`Badge` objects with a CSS variant, not raw strings:
+
+| View model | Populated by |
+|---|---|
+| `OverviewSection` | `sections/overview.py` — status badge, success rate, duration |
+| `MetricSection` | `sections/metrics.py` — every metric, with baseline/delta/trend when a comparison exists |
+| `RegressionSection` | `sections/regression.py` — severity, regression score, failure counts |
+| `RuleResultsSection` | `sections/rule_results.py` — one row per regression rule verdict |
+| `PredictionSection` | `sections/predictions.py` — per-record diffs, capped and sorted by severity |
+| `ArtifactSection` | `sections/artifacts.py` — where artifacts live, and what files exist |
+| `RunMetadataSection` | `sections/run_metadata.py` — identity, provenance, tags |
+| `TimelineSection` | `sections/timeline.py` — prior runs, chronologically |
+| `StorageMetadataSection` | `sections/storage_metadata.py` — schema/migration version, only for SQLite-backed runs |
+| `ChartSection` | `charts/builder.py` — every chart that had enough data to render |
+
+`formatting.py` is the one place that knows a metric named `"latency"` is
+measured in milliseconds — no template and no other section builder
+duplicates that knowledge. `ReportViewModel` (`view_models/report.py`)
+bundles all nine plus `ChartSection` into the object `HtmlRenderer` and
+every exporter actually consume.
+
+### Section architecture
+
+Each of the nine section builders is a pure function: domain models in,
+a section view model (or `None`, if that data wasn't supplied) out. None
+of them import Jinja2, Plotly, or each other. Adding a tenth section —
+say, a cost-breakdown-by-category section — means:
+
+1. A new file under `sections/` with one `build_..._section()` function.
+2. One new field on `ReportViewModel`.
+3. One new line in `ReportBuilder.build()`.
+4. One new template partial under `templates/sections/`.
+
+No existing section builder, chart builder, or template changes.
+
+### Chart architecture
+
+```python
+from veris.reporting.charts import build_chart_section
+
+chart_section = build_chart_section(request)  # dict[name, RenderedChart]
+```
+
+Eight charts, each a `plotly.graph_objects.Figure | None` — `None` when
+there isn't enough data (fewer than two data points), silently omitted
+rather than erroring:
+
+| Chart | Built from |
+|---|---|
+| Accuracy / Latency / Cost / Token Usage Trend | `charts/trends.py` — one shared generic line-chart helper, four thin wrappers (mirrors `ThresholdMetricRule` from Phase 6) |
+| Category Accuracy | `charts/category_accuracy.py` — the current run's `category_accuracy` metric breakdown |
+| Regression Timeline | `charts/regression_charts.py` — regression score over time |
+| Severity Distribution | `charts/regression_charts.py` — PASS/WARNING/CRITICAL counts as a pie chart |
+| Run Timeline | `charts/run_timeline.py` — run duration over time, colored by outcome |
+
+`charts/base.py::render_chart()` is the one place a `Figure` becomes an
+embeddable `RenderedChart` (an HTML `<div>`+`<script>` fragment via
+`to_html(full_html=False, include_plotlyjs=False)`) — charts are fully
+rendered *before* any template runs; templates only place the finished
+fragment.
+
+### Standalone HTML generation
+
+```python
+from veris.reporting import HtmlRenderer, build_report_manifest
+
+manifest = build_report_manifest(request, view_model)
+html = HtmlRenderer().render(view_model, manifest)
+```
+
+`HtmlRenderer` uses Jinja2 (`FileSystemLoader` over `templates/`) and
+inlines everything into one document: `static/report.css` and
+`static/report.js` go into `<style>`/`<script>` tags, and — only when at
+least one chart exists — the full Plotly.js bundle is embedded exactly
+once in `<head>`, ahead of every chart's own script. The result has zero
+external dependencies (no CDN, no `<link>`, no separate asset files) and
+can be opened from disk, emailed, or hosted as a single static file.
+
+Styling (`static/report.css`) is a from-scratch internal-dashboard look:
+cards (collapsible via native `<details>`), tables, colored status
+badges, diff-highlighted table rows (new/resolved/unchanged failures,
+changed output — distinct background colors), a sticky left-hand nav that
+tracks scroll position, and full dark-mode support (`prefers-color-scheme`
+plus a persisted manual toggle). No animations beyond native `<details>`
+open/close.
+
+### Report manifest
+
+```python
+manifest.run_id            # the run this report covers
+manifest.generated_at      # when it was built
+manifest.schema_version    # the report manifest's own schema version (not the run's storage schema)
+manifest.report_version    # the ReportBuilder/renderer output format version
+manifest.included_sections # e.g. ["overview", "metrics", "predictions", "run_metadata", "regression", ...]
+manifest.chart_versions    # {"accuracy_trend": "1.0", ...} — only charts that actually rendered
+```
+
+`build_report_manifest()` (`manifest.py`) derives this purely from the
+`ReportViewModel` already built — it never re-inspects the original
+request. `chart_versions` and the future PDF export both key off this
+same manifest.
+
+### Export formats
+
+```python
+from veris.reporting import export_report, list_export_formats
+
+list_export_formats()                        # ['html', 'json', 'markdown']
+export_report("html", view_model, manifest)   # the full standalone document
+export_report("json", view_model, manifest)   # {"manifest": ..., "report": ...}, pretty-printed
+export_report("markdown", view_model, manifest)  # headings + tables, for PRs/Slack
+```
+
+`exporters/registry.py` is a self-registering dict, exactly like the
+metrics/rules/providers pattern from earlier phases —
+`register_exporter(name, fn)` — so PDF export later is one new module
+(`exporters/pdf.py`) calling `register_exporter("pdf", ...)`, imported
+from `exporters/__init__.py`; `export_report()` itself never changes.
 
 ## Docker
 

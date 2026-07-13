@@ -1,0 +1,43 @@
+{% import "sections/_macros.html" as m %}
+<section id="regression" class="report-section">
+  <details class="card" open>
+    <summary>Regression Summary</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Overall severity</div>
+        <div class="value">{{ m.badge(report.regression.overall_severity_badge) }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Regression score</div>
+        <div class="value">{{ report.regression.regression_score_display }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Rules passed</div>
+        <div class="value">{{ report.regression.rules_passed }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Rules failed</div>
+        <div class="value">{{ report.regression.rules_failed }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">New failures</div>
+        <div class="value">{{ report.regression.new_failures_count }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Resolved failures</div>
+        <div class="value">{{ report.regression.resolved_failures_count }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Unchanged failures</div>
+        <div class="value">{{ report.regression.unchanged_failures_count }}</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Compared at</div>
+        <div class="value">{{ report.regression.compared_at_display }}</div>
+      </div>
+    </div>
+    <p class="mono" style="color: var(--text-muted); margin-top: 12px;">
+      baseline: {{ report.regression.baseline_run_id }} → candidate: {{ report.regression.candidate_run_id }}
+    </p>
+  </details>
+</section>

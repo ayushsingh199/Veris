@@ -47,6 +47,20 @@ class RunMetadata(BaseModel):
     labels: list[str] = Field(
         default_factory=list, description="Human-assigned labels, e.g. 'baseline', 'release-1.2'."
     )
+    schema_version: int | None = Field(
+        default=None,
+        description="The backend's table schema version this run was persisted under, if known.",
+    )
+    migration_version: int | None = Field(
+        default=None,
+        description="The backend's data migration version this run was persisted under, if known.",
+    )
+    created_at: datetime | None = Field(
+        default=None, description="When this run's record was first persisted, if known."
+    )
+    updated_at: datetime | None = Field(
+        default=None, description="When this run's record was last modified, if known."
+    )
 
     @field_validator("run_id", "task_name", "model", "provider", "artifact_dir")
     @classmethod

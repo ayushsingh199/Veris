@@ -4,9 +4,11 @@ Veris is built in layers, one per phase, each depending only on the layers
 below it. `regression` depends on `evaluation`'s artifacts; `evaluation`
 depends on `prompts`, `golden_dataset`, and `llm`; `storage` depends on
 both `evaluation` and `regression` (it persists runs *and* comparisons),
-but neither of those packages depends on `storage` back — nothing in
-Phases 1-6 changed to gain persistence. No layer knows email
-classification is the only task in use today — that knowledge lives
+but neither of those packages depends on `storage` back; `reporting`
+depends on the plain models `evaluation`, `regression`, and `storage`
+already produce, but none of those three packages know `reporting`
+exists. Nothing in Phases 1-7 changed to gain a dashboard. No layer knows
+email classification is the only task in use today — that knowledge lives
 entirely in `EmailClassificationTaskHandler` and the golden dataset
 content.
 
@@ -51,6 +53,13 @@ flowchart TB
         DB[("runs / tasks / metrics / predictions /<br/>artifacts / run_tags / comparisons / rule_results")]
     end
 
+    subgraph P8["Phase 8 — veris.reporting"]
+        REQUEST["ReportRequest"]
+        BUILDER["ReportBuilder + sections/"]
+        CHARTS["charts/ (Plotly)"]
+        RENDERER["HtmlRenderer + exporters/"]
+    end
+
     PROMPTS --> PROMPTLOADER
     DATASET --> DATASETLOADER
     PROMPTLOADER --> RUNNER
@@ -70,6 +79,12 @@ flowchart TB
     ENGINE -.->|"RegressionResult"| RUNSTORE
     RUNSTORE --> SQLITESTORE
     SQLITESTORE --> DB
+    RUNNER -.->|"EvaluationResult"| REQUEST
+    ENGINE -.->|"RegressionResult"| REQUEST
+    SQLITESTORE -.->|"RunMetadata, history"| REQUEST
+    REQUEST --> BUILDER
+    BUILDER --> CHARTS
+    BUILDER --> RENDERER
 
     classDef data fill:#e8f0fe,stroke:#4a6fa5
     classDef phase fill:#fff,stroke:#888
@@ -80,8 +95,8 @@ flowchart TB
 can be deleted entirely and `evaluation` still works standalone; `llm` can
 gain a new provider without `evaluation` or `regression` changing; a new
 task (SQL generation, RAG) is a new `TaskHandler`, not a change to
-`EvaluationRunner`. `storage` is additive the same way: the dashed arrows
-show that `EvaluationRunner` and `RegressionEngine` produce the models
-`RunStore` persists, but neither constructs or requires a `RunStore` —
-their filesystem-backed zero-config defaults from Phases 5 and 6 are
-unchanged.
+`EvaluationRunner`. `storage` and `reporting` are additive the same way:
+the dashed arrows show that `EvaluationRunner`, `RegressionEngine`, and
+`SQLiteRunStore` produce or hold the models `ReportRequest` bundles, but
+none of them construct or require a `ReportBuilder` — every earlier
+phase's zero-config default is unchanged.

@@ -1,9 +1,9 @@
 # Veris Architecture
 
-Diagrams covering the system as of Phase 10. Rendered natively by GitHub —
+Diagrams covering the system as of Phase 11. Rendered natively by GitHub —
 no external tooling required.
 
-1. [Overall Architecture](overall-architecture.md) — how the ten subsystems (`prompts`, `golden_dataset`, `llm`, `evaluation`, `regression`, `storage`, `reporting`, `notifications`, `pipeline`) fit together, phase by phase.
+1. [Overall Architecture](overall-architecture.md) — how the eleven subsystems (`prompts`, `golden_dataset`, `llm`, `evaluation`, `regression`, `storage`, `reporting`, `notifications`, `pipeline`, `api`) fit together, phase by phase.
 2. [Evaluation Pipeline](evaluation-pipeline.md) — what happens inside `EvaluationRunner.run()`.
 3. [Provider Architecture](provider-architecture.md) — how `LLMFactory` and the provider registry keep the LLM layer vendor-agnostic.
 4. [Regression Engine](regression-engine.md) — how `RegressionEngine.compare()` resolves a baseline, diffs two runs, and evaluates rules.
@@ -12,3 +12,4 @@ no external tooling required.
 7. [Reporting Layer](reporting-layer.md) — the ViewModel pipeline, the chart pipeline, and how standalone HTML gets generated.
 8. [Notification Platform](notification-platform.md) — the alert lifecycle, the drift detection pipeline, and how deduplication/digesting prevent alert spam.
 9. [CI/CD Integration and SCM Platform](pipeline-platform.md) — the pipeline flow, SCM abstraction, GitHub workflow, and PR lifecycle.
+10. [FastAPI Service Layer and REST API](api-platform.md) — the API architecture, HTTP request lifecycle, dependency injection, and middleware pipeline.

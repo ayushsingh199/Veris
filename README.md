@@ -240,6 +240,21 @@ Call `configure_logging()` once at process start-up. Output format
 │           ├── github.py                              # GitHubProvider (httpx-based REST client)
 │           ├── mock.py                                 # MockSCMProvider (in-memory test double)
 │           └── _http.py                                # Shared HTTP request helper
+│   └── api/                          # FastAPI service layer and REST API (code)
+│       ├── app.py                        # create_app() — the only place FastAPI is wired up
+│       ├── config.py                      # APISettings (VERIS_API_ prefix)
+│       ├── metrics.py                      # Prometheus metric bundle, bound to a per-app registry
+│       ├── routers/                          # HTTP layer — typed request/response models only
+│       │   ├── metrics.py                       # GET /metrics (unversioned, unauthenticated)
+│       │   └── v1/                               # /api/v1/{health,runs,evaluations,regressions,reports,notifications,pipeline,config}
+│       ├── services/                          # Application services — compose existing engines
+│       │   └── {health,run,evaluation,regression,report,notification,pipeline,config}_service.py
+│       ├── schemas/                            # Dedicated API contract models (never internal domain models)
+│       │   └── {common,health,runs,evaluations,regressions,reports,notifications,pipeline,config}.py
+│       ├── dependencies/                        # FastAPI DI providers, reading from app.state
+│       ├── auth/                                  # Authenticator port + NoOp/APIKey implementations
+│       ├── middleware/                              # RequestID, Observability, SecurityHeaders
+│       └── exceptions/                                # Typed APIError hierarchy + registered handlers
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/             # GitHub Actions
@@ -1707,6 +1722,197 @@ own exit code. `veris.pipeline.drift_check` is a second, small CLI that
 composes only Phase 9 building blocks (`DriftEngine`,
 `create_default_dispatcher`, `SlowDriftWarningTemplate`) against
 `RunStore` history — no new drift logic, pure composition.
+
+## FastAPI service layer and REST API
+
+`src/veris/api/` exposes the whole Veris platform through a versioned
+REST API. FastAPI exists *only* inside this package — every route calls
+exactly one application service (`veris.api.services`), and every
+service only composes existing engines (`EvaluationRunner`,
+`RegressionEngine`'s persisted comparisons, `ReportBuilder`,
+`NotificationDispatcher`, `EvaluationPipeline`, `RunStore`). No business
+logic was duplicated to build this layer. Diagrams:
+[`api-platform.md`](docs/architecture/api-platform.md).
+
+### API architecture
+
+```
+src/veris/api/
+├── app.py            create_app() — the only place FastAPI is wired up
+├── config.py          APISettings (VERIS_API_ prefix)
+├── routers/            HTTP layer — typed request/response models only
+│   └── v1/                /api/v1/{health,runs,evaluations,regressions,reports,notifications,pipeline,config}
+├── services/            Application services — compose existing engines
+├── schemas/              Dedicated API contract models (never internal domain models)
+├── dependencies/          FastAPI DI providers, reading from app.state
+├── auth/                   Authenticator port + NoOp/APIKey implementations
+├── middleware/              RequestID, Observability, SecurityHeaders
+├── exceptions/               Typed APIError hierarchy + registered handlers
+└── metrics.py                 Prometheus metric bundle
+```
+
+Every request flows: **router** (typed schema in/out) → **service**
+(talks only in domain models: `RunMetadata`, `EvaluationResult`,
+`RegressionResult`, ...) → **existing engine**. A router never touches
+`RunStore`, `EvaluationRunner`, or any other engine directly — only its
+injected service.
+
+### Service layer
+
+| Service | Wraps | Notes |
+|---|---|---|
+| `HealthService` | `RunStore` (optional) | Liveness always `True`; readiness checks the store responds. |
+| `RunService` | `RunStore` | List/get/delete persisted runs. Pagination is in-memory (`RunStore` has no native `LIMIT`/`OFFSET`). |
+| `EvaluationService` | `EvaluationRunner` + `RunStore` | Runs synchronously (the caller needs the generated `run_id` back); persistence is a background task. |
+| `RegressionService` | `ComparisonRepository` | Depends on the portable port, not `SQLiteRunStore` directly — severity filtering happens in-memory. |
+| `ReportService` | `ReportBuilder` + `RunStore` + `ComparisonRepository` | `generate_and_cache()` is the background-task entry point; `get_cached_html()` serves a warm cache. |
+| `NotificationService` | `NotificationDispatcher` | Builds a test `NotificationMessage`; dispatch always runs as a background task. |
+| `PipelineService` | `EvaluationPipeline` | A one-line wrapper — Phase 10's pipeline already *is* the CI/CD orchestration layer. |
+| `ConfigService` | App/LLM/notification settings | Returns a sanitized snapshot — secrets are reported as booleans, never raw values. |
+
+Services never import `veris.api.schemas` — they return domain models or
+small service-local result types (e.g. `HealthService.ReadinessResult`).
+Only routers map those into the API contract, via small `_to_response()`
+helpers colocated with each router.
+
+### Authentication
+
+```python
+from veris.api.auth import Authenticator, APIKeyAuthenticator, NoOpAuthenticator
+
+# APISettings.auth_mode = "none" (default) -> NoOpAuthenticator, or
+# APISettings.auth_mode = "api_key" -> APIKeyAuthenticator(settings.api_keys)
+```
+
+`Authenticator` is a two-method-free port (`authenticate(credential) -> AuthResult`,
+raising `AuthenticationError` on failure) — completely framework-agnostic.
+`create_app()` builds the configured implementation once at startup and
+attaches it to `app.state.authenticator`; the FastAPI-specific glue lives
+entirely in `auth/dependency.py`, which extracts a credential from either
+the `Authorization: Bearer <token>` header or `X-API-Key`, preferring
+`X-API-Key` when both are present. Every resource router (everything
+except `/health`, `/ready`, `/version`, `/metrics`, and the docs UIs)
+depends on `require_authentication`.
+
+### Dependency injection
+
+```python
+def get_run_service(run_store: RunStore | None = Depends(get_run_store)) -> RunService:
+    return RunService(run_store)
+```
+
+Every provider in `veris.api.dependencies` reads from `request.app.state`
+— populated once in `create_app()`, never from a module-level global
+(Part E). This is what makes two app instances (production, or a fresh
+one per test) fully independent: nothing is shared unless it's on that
+specific `app`. Services themselves are cheap, stateless wrappers
+constructed fresh per request; only the expensive resources they wrap
+(`RunStore`'s connection pool, `NotificationDispatcher`,
+`EvaluationPipeline`, `ReportBuilder`) are built once at startup. Tests
+override any provider via `app.dependency_overrides[get_x] = lambda: fake`.
+
+### Middleware
+
+| Middleware | Concern |
+|---|---|
+| `RequestIDMiddleware` | Reads/generates `X-Request-ID`; echoes it on the response and every `ErrorResponse`. |
+| `ObservabilityMiddleware` | Structured request logging + timing (`X-Process-Time`) + Prometheus metrics — one pass, one before/after timestamp. |
+| `SecurityHeadersMiddleware` | `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`. |
+| `CORSMiddleware` / `GZipMiddleware` | Starlette's own, configured from `APISettings` — no reason to reimplement well-tested framework middleware. |
+
+"Unhandled exception translation" (Part G) is deliberately *not* a custom
+middleware: `veris.api.exceptions.handlers` registers a handler for the
+bare `Exception` type, which FastAPI/Starlette attach to
+`ServerErrorMiddleware` — the framework's own outermost safety net,
+already wrapping every middleware above. A separate custom "catch
+anything" middleware sitting inside that net would silently swallow
+exceptions before `ServerErrorMiddleware` ever saw them, making the
+registered handler unreachable — using the framework's own mechanism
+avoids that exact class of bug.
+
+### Error handling
+
+Every error — a typed `APIError`, an internal Veris exception
+(`RunNotFoundInStoreError`, `DuplicateRunError`, `BaselineNotFoundError`,
+...), a pydantic validation failure, or a truly unexpected exception —
+is mapped to the same `ErrorResponse` shape:
+
+```json
+{"error_code": "not_found", "message": "...", "details": {}, "request_id": "..."}
+```
+
+Unexpected exceptions are logged server-side with a full traceback
+(`_LOGGER.exception`) and returned to the caller as a generic message —
+a stack trace is never included in a response body.
+
+### OpenAPI
+
+`create_app()` sets `title`/`description`/`version` from `APISettings`,
+declares `openapi_tags` with a description per resource, and pins
+`generate_unique_id_function` to the route's function name so operation
+ids stay stable (`list_runs`, not an autogenerated hash). Swagger UI
+(`/docs`) and ReDoc (`/redoc`) are both enabled by default. Request
+schemas carry worked examples via `json_schema_extra`.
+
+### Observability
+
+`GET /metrics` (unversioned, unauthenticated — the standard Prometheus
+scrape path) exposes `veris_api_requests_total`,
+`veris_api_request_duration_seconds`, `veris_api_requests_failed_total`,
+and `veris_api_active_evaluations`, all bound to a per-app-instance
+`CollectorRegistry` (not `prometheus_client`'s default global one) — so
+creating a second app, as every test does, never raises "Duplicated
+timeseries."
+
+### Background tasks
+
+| Trigger | Background task |
+|---|---|
+| `POST /evaluations` | Persist the run; pre-generate its HTML report. |
+| `POST /notifications/test` | Dispatch the message through every configured channel. |
+| `POST /pipeline/run` | Run the full evaluate/compare/persist/report/notify pipeline. |
+
+Each responds immediately (`201`/`202`) with everything the caller needs
+to poll for the result — `run_id`, or a pointer to `GET /runs`.
+
+### Running locally
+
+```bash
+uv run uvicorn veris.api:create_app --factory --reload
+# -> http://127.0.0.1:8000/docs
+```
+
+### Example requests
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/evaluations \
+  -H "Content-Type: application/json" \
+  -d '{"task_name": "email_classification", "model": "gpt-4o-mini",
+       "provider": "mock", "metrics": ["accuracy", "latency", "cost"]}'
+```
+
+```json
+{
+  "run_id": "d400f32a-b83e-4b42-b4ab-86843e830ce5",
+  "task_name": "email_classification",
+  "total_records": 100,
+  "successful_predictions": 100,
+  "failed_predictions": 0,
+  "metrics": [{"metric_name": "accuracy", "value": 0.91, "details": {}}],
+  "started_at": "2026-01-01T00:00:00Z",
+  "completed_at": "2026-01-01T00:00:01Z",
+  "duration_seconds": 0.94
+}
+```
+
+```bash
+curl http://127.0.0.1:8000/api/v1/runs?task_name=email_classification&limit=10
+```
+
+```json
+{"items": [{"run_id": "...", "task_name": "email_classification", "...": "..."}],
+ "total": 1, "limit": 10, "offset": 0}
+```
 
 ## Docker
 

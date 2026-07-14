@@ -13,8 +13,11 @@ and `RunMetadata` (run history, however it was loaded), the same
 orchestrates `evaluation`, `regression`, `storage`, `reporting`, and
 `notifications` into one ordered run, and separately reports the outcome
 to an SCM platform, without any of those six packages knowing `pipeline`
-exists. Nothing in Phases 1-9 changed to gain CI/CD integration. No layer
-knows email classification is the only task in use today — that
+exists. `api` sits on top of everything — it exposes `evaluation`,
+`regression`, `storage`, `reporting`, `notifications`, and `pipeline`
+through a REST interface, again without any of those six packages
+knowing `api` exists. Nothing in Phases 1-10 changed to gain a REST API.
+No layer knows email classification is the only task in use today — that
 knowledge lives entirely in `EmailClassificationTaskHandler` and the
 golden dataset content.
 
@@ -80,6 +83,12 @@ flowchart TB
         CLI["__main__ CLI"]
     end
 
+    subgraph P11["Phase 11 — veris.api"]
+        ROUTERS["routers/v1/"]
+        SERVICES["services/<br/>(compose everything below)"]
+        FASTAPIAPP["create_app()"]
+    end
+
     PROMPTS --> PROMPTLOADER
     DATASET --> DATASETLOADER
     PROMPTLOADER --> RUNNER
@@ -118,6 +127,14 @@ flowchart TB
     PIPELINE --> EVALPIPELINE
     EVALPIPELINE --> CLI
     CLI --> SCM
+    RUNNER -.->|"orchestrated by"| SERVICES
+    ENGINE -.->|"orchestrated by"| SERVICES
+    BUILDER -.->|"orchestrated by"| SERVICES
+    NOTIFYDISPATCH -.->|"orchestrated by"| SERVICES
+    SQLITESTORE -.->|"orchestrated by"| SERVICES
+    EVALPIPELINE -.->|"orchestrated by"| SERVICES
+    SERVICES --> ROUTERS
+    ROUTERS --> FASTAPIAPP
 
     classDef data fill:#e8f0fe,stroke:#4a6fa5
     classDef phase fill:#fff,stroke:#888
@@ -139,4 +156,8 @@ once more, one level up: it's the only package that imports `evaluation`,
 none of those five packages imports anything from `pipeline` — deleting
 `veris.pipeline` entirely would leave every earlier phase fully
 functional, exactly like deleting `notifications` in Phase 9 or `storage`
-in Phase 7.
+in Phase 7. `api` is additive one level up again: `veris.api.services`
+is the only code that imports all six lower packages (including
+`pipeline`) at once, but none of them import anything from `veris.api` —
+deleting the entire API layer would leave the CLI-driven platform from
+Phases 1-10 fully functional, unchanged.

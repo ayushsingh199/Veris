@@ -9,8 +9,12 @@ depends on the plain models `evaluation`, `regression`, and `storage`
 already produce; `notifications` depends on `regression` (comparisons)
 and `RunMetadata` (run history, however it was loaded), the same
 "consume plain models, never the source" contract every layer above
-`evaluation` follows. Nothing in Phases 1-8 changed to gain monitoring.
-No layer knows email classification is the only task in use today — that
+`evaluation` follows. `pipeline` sits on top of all of them — it
+orchestrates `evaluation`, `regression`, `storage`, `reporting`, and
+`notifications` into one ordered run, and separately reports the outcome
+to an SCM platform, without any of those six packages knowing `pipeline`
+exists. Nothing in Phases 1-9 changed to gain CI/CD integration. No layer
+knows email classification is the only task in use today — that
 knowledge lives entirely in `EmailClassificationTaskHandler` and the
 golden dataset content.
 
@@ -69,6 +73,13 @@ flowchart TB
         NOTIFYDISPATCH["NotificationDispatcher<br/>(+ Deduplicator)"]
     end
 
+    subgraph P10["Phase 10 — veris.pipeline"]
+        PIPELINE["Pipeline + 7 steps"]
+        EVALPIPELINE["EvaluationPipeline<br/>(+ MergePolicy)"]
+        SCM["SCMProvider<br/>(GitHubProvider today)"]
+        CLI["__main__ CLI"]
+    end
+
     PROMPTS --> PROMPTLOADER
     DATASET --> DATASETLOADER
     PROMPTLOADER --> RUNNER
@@ -99,6 +110,14 @@ flowchart TB
     DRIFTENGINE --> ALERTPOLICIES
     ALERTPOLICIES --> TEMPLATES
     TEMPLATES --> NOTIFYDISPATCH
+    RUNNER -.->|"orchestrated by"| PIPELINE
+    ENGINE -.->|"orchestrated by"| PIPELINE
+    BUILDER -.->|"orchestrated by"| PIPELINE
+    NOTIFYDISPATCH -.->|"orchestrated by"| PIPELINE
+    SQLITESTORE -.->|"orchestrated by"| PIPELINE
+    PIPELINE --> EVALPIPELINE
+    EVALPIPELINE --> CLI
+    CLI --> SCM
 
     classDef data fill:#e8f0fe,stroke:#4a6fa5
     classDef phase fill:#fff,stroke:#888
@@ -114,4 +133,10 @@ additive the same way: the dashed arrows show that `EvaluationRunner`,
 `RegressionEngine`, and `SQLiteRunStore` produce or hold the models these
 later layers consume, but none of them construct or require a
 `ReportBuilder` or a `NotificationDispatcher` — every earlier phase's
-zero-config default is unchanged.
+zero-config default is unchanged. `pipeline` is additive the same way
+once more, one level up: it's the only package that imports `evaluation`,
+`regression`, `storage`, `reporting`, *and* `notifications` together, but
+none of those five packages imports anything from `pipeline` — deleting
+`veris.pipeline` entirely would leave every earlier phase fully
+functional, exactly like deleting `notifications` in Phase 9 or `storage`
+in Phase 7.

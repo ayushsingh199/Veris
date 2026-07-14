@@ -1,0 +1,95 @@
+name: Report
+
+# Regenerates the HTML report after prompt/dataset changes land on main.
+# The candidate has already merged by this point, so this workflow never
+# blocks anything — it only republishes an up-to-date report artifact.
+#
+# Note: each run starts from a fresh local SQLite file (see `evaluate.yml`'s
+# comment on the same limitation). A persistent external database is the
+# natural next step for continuous run history across workflow runs.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prompts/**"
+      - "golden_dataset/**"
+      - "src/veris/**"
+  workflow_dispatch:
+    inputs:
+      task_name:
+        description: "Registered task handler name"
+        required: false
+        default: "email_classification"
+      model:
+        description: "Model identifier to evaluate"
+        required: false
+        default: "gpt-4o-mini"
+
+concurrency:
+  group: report-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  statuses: write
+  checks: write
+
+env:
+  UV_VERSION: "0.6.14"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  report:
+    name: Generate report
+    runs-on: ubuntu-latest
+    env:
+      TASK_NAME: ${{ github.event.inputs.task_name || 'email_classification' }}
+      MODEL: ${{ github.event.inputs.model || 'gpt-4o-mini' }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Generate report
+        run: |
+          uv run python -m veris.pipeline \
+            --task-name "$TASK_NAME" \
+            --model "$MODEL" \
+            --provider mock \
+            --metrics accuracy,latency,cost \
+            --branch "${{ github.ref_name }}" \
+            --commit-sha "${{ github.sha }}" \
+            --database-url "sqlite:///./veris.db" \
+            --github-token "$GITHUB_TOKEN" \
+            --github-repo "$GITHUB_REPO"
+
+      - name: Upload latest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veris-report-latest
+          path: reports/
+          retention-days: 90
+          if-no-files-found: ignore
+
+      - name: Upload run database
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veris-db-latest
+          path: veris.db
+          retention-days: 90
+          if-no-files-found: ignore

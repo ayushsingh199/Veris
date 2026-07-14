@@ -15,6 +15,9 @@ venv/
 # Evaluation run artifacts (generated at runtime)
 /artifacts/
 
+# Generated HTML reports (veris.pipeline.steps.reporting.ReportingStep default output_dir)
+/reports/
+
 # Persistent storage (SQLite database, generated at runtime)
 *.db
 *.db-journal

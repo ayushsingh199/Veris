@@ -221,9 +221,33 @@ Call `configure_logging()` once at process start-up. Output format
 │       └── templates/                            # Presentation-independent notification templates
 │           ├── base.py                             # NotificationTemplate interface (port)
 │           └── {evaluation_completed,regression,drift_warning,system_error,daily_summary}.py
+│   └── pipeline/                     # CI/CD integration and SCM platform (code)
+│       ├── models.py                    # PipelineStatus, ExitCode, PipelineContext, StepResult, PipelineResult
+│       ├── exceptions.py                 # Domain error hierarchy
+│       ├── step.py                        # PipelineStep interface (port)
+│       ├── pipeline.py                     # Pipeline (generic orchestrator, partial failure recovery)
+│       ├── merge_policy.py                  # MergePolicy, MergeDecision
+│       ├── evaluation_pipeline.py            # EvaluationPipeline (Pipeline + MergePolicy composition)
+│       ├── config.py                          # PipelineConfig + Trigger/Threshold/BranchRule/ArtifactRetention/NotificationBehavior/Caching configs
+│       ├── markdown.py                         # render_pr_comment() — the one place GitHub-flavored Markdown is hardcoded
+│       ├── drift_check.py                       # CLI: scheduled drift detection (composes Phase 9's DriftEngine)
+│       ├── __main__.py                           # CLI: python -m veris.pipeline — runs the pipeline, reports to SCM
+│       ├── steps/                                # 7 independent, independently testable pipeline steps
+│       │   └── {load_prompt,load_dataset,evaluation,regression,persistence,reporting,notification}.py
+│       └── scm/                                  # SCM (source control management) abstraction
+│           ├── models.py                            # CommitState, CheckConclusion, SCMOperationResult
+│           ├── provider.py                           # SCMProvider interface (port)
+│           ├── github.py                              # GitHubProvider (httpx-based REST client)
+│           ├── mock.py                                 # MockSCMProvider (in-memory test double)
+│           └── _http.py                                # Shared HTTP request helper
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
 ├── tests/                        # Test suite (mirrors src/ layout)
-├── .github/workflows/ci.yml      # Lint + test CI pipeline
+├── .github/workflows/             # GitHub Actions
+│   ├── ci.yml                        # Lint + test CI pipeline
+│   ├── evaluate.yml                   # Evaluates PRs, comments, sets status/checks
+│   ├── report.yml                      # Regenerates the HTML report after a merge
+│   ├── nightly.yml                      # Scheduled regression monitoring + drift detection
+│   └── release.yml                       # Stricter evaluation gate for tagged releases
 ├── Dockerfile                     # Multi-stage, uv-based image
 ├── docker-compose.yml             # Local container orchestration
 ├── pyproject.toml                 # Dependencies + tool configuration
@@ -1487,6 +1511,203 @@ periodic summary instead of one notification per regression:
 - **Report links** — `run_id -> URL`, passed through unchanged.
 - **Trend summary** — a one-sentence human summary; prioritizes a degrading `DriftResult` over per-comparison severity when both are available.
 
+## CI/CD integration and SCM platform
+
+`src/veris/pipeline/` turns Veris into a platform that automatically
+evaluates pull requests, detects regressions, comments on code reviews,
+notifies engineers, and blocks merges when configured. It orchestrates
+every earlier phase — `EvaluationRunner`, `RegressionEngine`,
+`ReportBuilder`, `NotificationDispatcher`, `RunStore` — without
+duplicating any of their logic, and it is not GitHub-specific: GitHub is
+the first `SCMProvider`, not a special case baked into the pipeline.
+Diagrams: [`pipeline-platform.md`](docs/architecture/pipeline-platform.md).
+
+### Pipeline architecture
+
+```python
+from veris.pipeline import PipelineContext, create_default_evaluation_pipeline
+from veris.evaluation.models import EvaluationTask
+
+task = EvaluationTask(task_name="email_classification", description="PR check",
+                       provider="mock", model="gpt-4o-mini", metrics=["accuracy", "latency"])
+context = PipelineContext(task=task, branch="feature/x", commit_sha="abc123", pr_number=42)
+
+evaluation_pipeline = create_default_evaluation_pipeline()
+result = await evaluation_pipeline.run(context)   # PipelineResult
+
+result.status      # SUCCESS | FAILED | PARTIAL | BLOCKED
+result.exit_code    # ExitCode: SUCCESS=0, PIPELINE_FAILED=1, REGRESSION_DETECTED=2, MERGE_BLOCKED=3
+```
+
+| Component | Responsibility |
+|---|---|
+| `PipelineContext` | The one intentionally *mutable* model in Veris — an accumulator each `PipelineStep` reads from and attaches its own output to, unlike every other frozen domain model. |
+| `PipelineStep` | The port every stage implements: one abstract async `run(context) -> context`, plus a `required: bool` class attribute. |
+| `Pipeline` | Runs an ordered list of steps, isolating each one's failure into a `StepResult`. A required step's failure halts the run (remaining steps are `SKIPPED`); an optional step's failure is recorded but the run continues, downgrading the outcome to `PARTIAL`. |
+| `MergePolicy` | One configurable class (not a plugin family) deciding whether a comparison's severity should block a merge, with per-branch exemptions. |
+| `EvaluationPipeline` | Composes a `Pipeline` with a `MergePolicy` — runs the steps, then refines `SUCCESS` into `REGRESSION_DETECTED` or `BLOCKED` based on the resulting `RegressionResult`. |
+
+`Pipeline` and `EvaluationPipeline` import nothing from `veris.pipeline.scm`
+— that is what makes this package CI-provider *and* SCM-provider agnostic
+at the same time: the pipeline only ever produces a `PipelineResult`, and
+SCM reporting is composed on top of that result by the CLI, one layer up.
+
+### Pipeline steps
+
+```python
+from veris.pipeline.steps import (
+    LoadPromptStep, LoadDatasetStep, EvaluationStep,
+    RegressionStep, PersistenceStep, ReportingStep, NotificationStep,
+)
+```
+
+| Step | Required | Wraps | Notes |
+|---|---|---|---|
+| `LoadPromptStep` | Yes | `PromptLoader` | Fails fast under its own name before the expensive `EvaluationStep` runs. |
+| `LoadDatasetStep` | Yes | `GoldenDatasetLoader` | Same fail-fast rationale — deliberately duplicates *checking* the dataset loads, never the loading *mechanism* itself. |
+| `EvaluationStep` | Yes | `EvaluationRunner` | Runs the task, then derives an initial `RunMetadata` directly from the result (no `RunStore` required). |
+| `RegressionStep` | Yes | `RegressionEngine` | A task's first-ever run has no baseline; `BaselineNotFoundError` is caught and treated as "nothing to compare yet," not a step failure. |
+| `PersistenceStep` | No | `RunStore` / `ComparisonRepository` | A no-op when no store is configured — persistence is opt-in, matching every other Veris zero-config default. |
+| `ReportingStep` | No | `ReportBuilder` + HTML exporter | Writes the standalone HTML report and sets `report_url` (a hosted URL if `public_url_prefix` is configured, otherwise a local path). |
+| `NotificationStep` | No | `AlertEvaluator` + `NotificationDispatcher` | Picks `RegressionTemplate` when a non-PASS comparison fired an alert, otherwise `EvaluationCompletedTemplate`. |
+
+Every step is independently constructible and testable — none of them
+require a full pipeline run to exercise. `required=False` on the last
+three is what gives the pipeline partial failure recovery: a broken
+`ReportingStep` never prevents `NotificationStep` from running, it only
+downgrades the overall result to `PARTIAL`.
+
+### SCM abstraction
+
+```python
+from veris.pipeline.scm import SCMProvider, GitHubProvider, MockSCMProvider, CommitState, CheckConclusion
+
+provider: SCMProvider = GitHubProvider(token=..., repo="owner/name")
+await provider.post_pr_comment(pr_number=42, body=markdown)
+await provider.set_commit_status(commit_sha=sha, state=CommitState.FAILURE,
+                                  description="Critical regression", context="veris/evaluate")
+await provider.create_check_run(commit_sha=sha, name="veris/regression",
+                                 conclusion=CheckConclusion.FAILURE, title="...", summary=markdown)
+await provider.set_workflow_summary(summary=markdown)
+```
+
+`SCMProvider` defines exactly four operations — PR comments, commit
+status, check runs, workflow summaries — and merge blocking is
+deliberately *not* a fifth one: it is the natural consequence of a check
+run's `conclusion` or a commit status's `state` being set to a failing
+value, exactly how GitHub (and GitLab, and Azure DevOps) branch
+protection actually works. A future `GitLabProvider` implements the same
+four methods with no change to the pipeline, the CLI, or the Markdown
+renderer. `GitHubProvider` is a thin `httpx`-based REST client (mirroring
+`SlackChannel`/`WebhookChannel`'s dependency-light style); every
+operation except `set_workflow_summary` never raises for a delivery
+failure — it reports `SCMOperationResult(success=False, error=...)`
+instead, the same failure-isolation discipline used everywhere else in
+Veris. `set_workflow_summary` is the one exception: GitHub Actions
+exposes job summaries via a runner-local file (`$GITHUB_STEP_SUMMARY`),
+not a REST endpoint. `MockSCMProvider` records every call in memory —
+no test in this repository ever calls a real SCM API.
+
+### PR comments (Markdown rendering)
+
+```python
+from veris.pipeline.markdown import render_pr_comment
+
+body = render_pr_comment(
+    task_name="email_classification", candidate_run_id="run-b",
+    baseline_run_id="run-a", regression=regression_result,
+    report_url="https://reports.example.com/run-b.html",
+)
+```
+
+`render_pr_comment()` is a pure function — explicit typed parameters in,
+a Markdown string out, mirroring the section-builder pattern from
+`veris.reporting` — and it is the *only* place GitHub-flavored Markdown
+is hardcoded anywhere in this package. The rendered comment includes the
+overall verdict, run ids, the baseline used, a regression summary, a full
+metric-deltas table, ranked top regressions/improvements, and a link to
+the HTML report. Charts are deliberately not inlined (Plotly output isn't
+practical inside a PR comment); the comment links to the full report
+instead.
+
+### Merge blocking
+
+```python
+from veris.pipeline.merge_policy import MergePolicy
+
+policy = MergePolicy(block_severity="CRITICAL", exempt_branches=["experimental/x"])
+decision = policy.evaluate(branch="main", overall_severity="CRITICAL")
+decision.should_block   # True
+```
+
+Part F's four examples — block on critical regressions, allow warnings,
+allow experimental branches, custom thresholds — are all expressible as
+constructor parameters of this one class, not four different kinds of
+judgment (unlike `AlertPolicy`, whose five implementations react to
+genuinely different signals). `ExitCode` is the strongly typed contract a
+CI runner branches on: `SUCCESS=0`, `PIPELINE_FAILED=1`,
+`REGRESSION_DETECTED=2`, `MERGE_BLOCKED=3`.
+
+### GitHub Actions workflows
+
+| Workflow | Trigger | Purpose |
+|---|---|---|
+| `evaluate.yml` | `pull_request` (prompt/dataset/code paths), manual dispatch | Evaluates the PR's branch, comments on the PR, sets a commit status and check run, uploads the HTML report and run database as artifacts. |
+| `report.yml` | `push` to `main`, manual dispatch | Regenerates the HTML report after a merge — never blocks anything, since the candidate has already merged. |
+| `nightly.yml` | Scheduled cron, manual dispatch | Runs regression monitoring against `main`, then a scheduled drift check (`veris.pipeline.drift_check`) over the same run history, on one runner so no cross-job artifact hand-off is needed. |
+| `release.yml` | `release: published`, manual dispatch | A stricter evaluation gate: `--block-severity WARNING` blocks on warnings too, and artifacts are retained for a full year. |
+
+All four reuse the CI workflow's `astral-sh/setup-uv` + dependency
+caching setup and invoke `python -m veris.pipeline` (or
+`python -m veris.pipeline.drift_check`) with plain CLI flags — no
+workflow hardcodes Python logic beyond argument assembly. `evaluate.yml`
+runs under `pull_request` rather than `pull_request_target`, so it never
+executes with elevated secrets against untrusted fork code.
+
+### Workflow configuration models
+
+```python
+from veris.pipeline.config import PipelineConfig
+
+config = PipelineConfig()   # trigger, threshold, branch_rule, artifact_retention,
+                            # notification_behavior, caching — each independently overridable
+merge_policy = config.to_merge_policy()
+```
+
+Six typed, validated Pydantic models back the declarative choices a
+workflow author makes: `TriggerConfig` (branches, path filters, cron,
+manual dispatch), `ThresholdConfig` (block/warning severities),
+`BranchRuleConfig` (protected/exempt branches), `ArtifactRetentionConfig`
+(retention days, what to upload), `NotificationBehaviorConfig` (when to
+notify/comment), and `CachingConfig`. `PipelineConfig.to_merge_policy()`
+is the single point where this configuration becomes an executable
+`MergePolicy`.
+
+### CLI entrypoints
+
+```bash
+uv run python -m veris.pipeline \
+  --task-name email_classification --model gpt-4o-mini --provider mock \
+  --metrics accuracy,latency,cost --branch feature/x --commit-sha abc123 \
+  --pr-number 42 --database-url sqlite:///./veris.db \
+  --github-token "$GITHUB_TOKEN" --github-repo owner/name
+
+uv run python -m veris.pipeline.drift_check \
+  --task-name email_classification --database-url sqlite:///./veris.db
+```
+
+`veris.pipeline.__main__` is the one place allowed to know both the
+pipeline *and* an `SCMProvider` exist at once: it builds the
+`EvaluationTask`/`PipelineContext` from flags, runs
+`create_default_evaluation_pipeline()`, prints the outcome, and — only if
+`--github-token`/`--github-repo` were given — reports the result back to
+GitHub (PR comment, commit status, check run, workflow summary). SCM
+reporting is best-effort: a failure there never changes the pipeline's
+own exit code. `veris.pipeline.drift_check` is a second, small CLI that
+composes only Phase 9 building blocks (`DriftEngine`,
+`create_default_dispatcher`, `SlowDriftWarningTemplate`) against
+`RunStore` history — no new drift logic, pure composition.
+
 ## Docker
 
 ```bash
@@ -1506,5 +1727,8 @@ make docker-up
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) runs linting and tests on
-every push and pull request to `main`. Deployment is out of scope for
-this phase.
+every push and pull request to `main`. Four additional workflows
+(`evaluate.yml`, `report.yml`, `nightly.yml`, `release.yml`) drive the
+evaluation pipeline itself — see
+[CI/CD integration and SCM platform](#cicd-integration-and-scm-platform)
+above. Deployment is out of scope for this phase.

@@ -1,0 +1,90 @@
+name: Release
+
+# A stricter evaluation gate for tagged releases: WARNING-level regressions
+# block here (not just CRITICAL), and artifacts are kept for a full year.
+# A non-zero pipeline exit code fails this step directly — GitHub Actions
+# runs `run:` blocks under `bash -e`, so `ExitCode.MERGE_BLOCKED` (or any
+# other non-zero code) fails the job without any extra shell logic.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      task_name:
+        description: "Registered task handler name"
+        required: false
+        default: "email_classification"
+      model:
+        description: "Model identifier to evaluate"
+        required: false
+        default: "gpt-4o-mini"
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  statuses: write
+  checks: write
+
+env:
+  UV_VERSION: "0.6.14"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  release-gate:
+    name: Release evaluation gate
+    runs-on: ubuntu-latest
+    env:
+      TASK_NAME: ${{ github.event.inputs.task_name || 'email_classification' }}
+      MODEL: ${{ github.event.inputs.model || 'gpt-4o-mini' }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GITHUB_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run release evaluation gate
+        run: |
+          uv run python -m veris.pipeline \
+            --task-name "$TASK_NAME" \
+            --model "$MODEL" \
+            --provider mock \
+            --metrics accuracy,latency,cost \
+            --branch "${{ github.ref_name }}" \
+            --commit-sha "${{ github.sha }}" \
+            --database-url "sqlite:///./veris.db" \
+            --block-severity WARNING \
+            --github-token "$GITHUB_TOKEN" \
+            --github-repo "$GITHUB_REPO"
+
+      - name: Upload release report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veris-release-report-${{ github.ref_name }}
+          path: reports/
+          retention-days: 365
+          if-no-files-found: ignore
+
+      - name: Upload release run database
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veris-release-db-${{ github.ref_name }}
+          path: veris.db
+          retention-days: 365
+          if-no-files-found: ignore

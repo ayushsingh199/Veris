@@ -39,6 +39,22 @@ def test_settings_rejects_invalid_log_level(monkeypatch: pytest.MonkeyPatch) -> 
         Settings(_env_file=None)
 
 
+@pytest.mark.parametrize("profile", ["development", "testing", "staging", "production", "demo"])
+def test_settings_accepts_every_runtime_profile(
+    monkeypatch: pytest.MonkeyPatch, profile: str
+) -> None:
+    """Every profile name Phase 12 introduced (Part A) is a valid `environment` value."""
+    monkeypatch.setenv("VERIS_ENVIRONMENT", profile)
+    assert Settings(_env_file=None).environment == profile
+
+
+def test_settings_rejects_the_old_test_profile_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """'test' was replaced by 'testing' when the environment literal was widened to 5 profiles."""
+    monkeypatch.setenv("VERIS_ENVIRONMENT", "test")
+    with pytest.raises(ValueError):
+        Settings(_env_file=None)
+
+
 def test_get_settings_is_cached() -> None:
     """`get_settings` returns the same cached instance across calls."""
     assert get_settings() is get_settings()

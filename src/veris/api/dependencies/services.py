@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from fastapi import Depends, Request
 
+from veris.api.dependencies.cache import get_cache
 from veris.api.dependencies.notifications import get_notification_dispatcher
 from veris.api.dependencies.pipeline import get_evaluation_pipeline
 from veris.api.dependencies.storage import get_comparison_repository, get_run_store
@@ -22,6 +23,7 @@ from veris.api.services.pipeline_service import PipelineService
 from veris.api.services.regression_service import RegressionService
 from veris.api.services.report_service import ReportService
 from veris.api.services.run_service import RunService
+from veris.cache.cache import Cache
 from veris.evaluation.runner import EvaluationRunner
 from veris.notifications.config import NotificationConfig
 from veris.notifications.dispatcher import NotificationDispatcher
@@ -139,7 +141,9 @@ def get_pipeline_service(
 
 
 def get_config_service(
-    request: Request, run_store: RunStore | None = Depends(get_run_store)
+    request: Request,
+    run_store: RunStore | None = Depends(get_run_store),
+    cache: Cache = Depends(get_cache),
 ) -> ConfigService:
     """Build a `ConfigService` for this request.
 
@@ -147,6 +151,8 @@ def get_config_service(
         request: The current request, used to reach app-wide settings.
         run_store: The app's configured `RunStore`, if any — determines
             `storage_backend_configured`.
+        cache: The app's configured `Cache`, used to avoid rebuilding the
+            snapshot on every call.
 
     Returns:
         A `ConfigService`.
@@ -156,4 +162,5 @@ def get_config_service(
         auth_mode=request.app.state.settings.auth_mode,
         storage_configured=run_store is not None,
         notification_config=notification_config,
+        cache=cache,
     )

@@ -4,18 +4,29 @@ Composes `veris.config.get_settings()`, `veris.llm.config.get_llm_settings()`,
 and the notification configuration already loaded at startup — never
 re-implements settings loading, and never returns a raw secret (webhook
 URL, API key): only whether one is configured.
+
+Optionally cached (Phase 12 Part E): assembling the snapshot is cheap but
+not free (three settings objects), and it changes only when the process
+restarts, so a short-lived cache entry avoids rebuilding it on every
+`GET /config` call without ever returning stale-in-a-way-that-matters
+data. Caching is purely additive — passing no `cache` reproduces this
+service's exact pre-Phase-12 behavior.
 """
 
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
+from veris.cache.cache import Cache
 from veris.config import get_settings
 from veris.llm.config import get_llm_settings
 from veris.notifications.config import NotificationConfig
 
 _LOGGER = logging.getLogger(__name__)
+
+_CACHE_KEY = "api:config:snapshot"
+_CACHE_TTL_SECONDS = 30.0
 
 
 @dataclass(frozen=True)
@@ -42,6 +53,7 @@ class ConfigService:
         auth_mode: str,
         storage_configured: bool,
         notification_config: NotificationConfig,
+        cache: Cache | None = None,
     ) -> None:
         """Initialize the service.
 
@@ -49,13 +61,33 @@ class ConfigService:
             auth_mode: The API's active authentication mode.
             storage_configured: Whether a `RunStore` is wired into this app instance.
             notification_config: The loaded notification platform configuration.
+            cache: Optional cache for the assembled snapshot. Defaults to
+                None, which disables caching entirely (every call rebuilds
+                the snapshot, the pre-Phase-12 behavior).
         """
         self._auth_mode = auth_mode
         self._storage_configured = storage_configured
         self._notification_config = notification_config
+        self._cache = cache
 
     def get_config(self) -> ConfigSnapshot:
-        """Assemble the sanitized configuration snapshot.
+        """Assemble the sanitized configuration snapshot, using the cache if configured.
+
+        Returns:
+            The `ConfigSnapshot`.
+        """
+        if self._cache is not None:
+            cached = self._cache.get(_CACHE_KEY)
+            if cached is not None:
+                return ConfigSnapshot(**cached)
+
+        snapshot = self._build_snapshot()
+        if self._cache is not None:
+            self._cache.set(_CACHE_KEY, asdict(snapshot), ttl_seconds=_CACHE_TTL_SECONDS)
+        return snapshot
+
+    def _build_snapshot(self) -> ConfigSnapshot:
+        """Assemble the sanitized configuration snapshot from live settings.
 
         Returns:
             The `ConfigSnapshot`.

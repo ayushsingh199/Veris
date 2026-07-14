@@ -15,8 +15,27 @@ from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from starlette.requests import Request as StarletteRequest
 
+from veris.api.dependencies.cache import get_cache
 from veris.api.dependencies.common import get_resource_metadata
 from veris.api.dependencies.logging import get_request_logger
+from veris.cache.cache import Cache
+
+
+def test_get_cache_reads_the_apps_configured_cache(app: FastAPI) -> None:
+    """get_cache() (Phase 12 Part E) returns the same Cache built at app startup."""
+    request = _make_request(app)
+    cache = get_cache(request)
+    assert isinstance(cache, Cache)
+    assert cache is app.state.cache
+
+
+def test_config_endpoint_works_through_the_real_di_chain_including_cache(
+    client: TestClient,
+) -> None:
+    """GET /config exercises the real get_config_service provider, cache included."""
+    response = client.get("/api/v1/config")
+    assert response.status_code == 200
+    assert "environment" in response.json()
 
 
 def test_regressions_router_works_through_the_real_di_chain(client: TestClient) -> None:

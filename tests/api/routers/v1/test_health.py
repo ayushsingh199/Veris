@@ -51,6 +51,15 @@ def test_version_reports_configured_values(client: TestClient) -> None:
     assert body["environment"]
 
 
+def test_version_reports_release_metadata(client: TestClient) -> None:
+    """GET /version also reports schema/migration version (Phase 12 Part G)."""
+    body = client.get("/api/v1/version").json()
+    assert isinstance(body["schema_version"], int)
+    assert isinstance(body["migration_version"], int)
+    assert "git_sha" in body
+    assert "build_timestamp" in body
+
+
 def test_health_endpoints_do_not_require_authentication(client: TestClient) -> None:
     """Health endpoints respond without any Authorization/X-API-Key header."""
     for path in ("/api/v1/health", "/api/v1/ready", "/api/v1/version"):

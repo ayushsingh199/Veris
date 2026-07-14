@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from veris.profiles import ProfileName
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -26,9 +28,13 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    environment: Literal["development", "staging", "production", "test"] = Field(
+    environment: ProfileName = Field(
         default="development",
-        description="Deployment environment name.",
+        description=(
+            "Runtime profile name: 'development', 'testing', 'staging', "
+            "'production', or 'demo'. See `veris.profiles` for each profile's "
+            "advisory defaults."
+        ),
     )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",

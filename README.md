@@ -2,8 +2,8 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 9 — notification platform and drift detection. Phase 1
-> laid down project infrastructure; Phase 2 added versioned prompt
+> **Status:** Phase 12 — production deployment and operations platform.
+> Phase 1 laid down project infrastructure; Phase 2 added versioned prompt
 > storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
 > Phase 4 added a provider registry/factory and a hand-curated golden
 > dataset; Phase 5 added a task-agnostic `EvaluationRunner` with a
@@ -12,14 +12,25 @@ A production-quality **Model Regression Detection System**.
 > regression rules, and severity scoring; Phase 7 added `RunStore` — a
 > backend-agnostic persistence port — and `SQLiteRunStore`, its first
 > concrete backend; Phase 8 added `veris.reporting`, turning an evaluation
-> run into a standalone HTML/JSON/Markdown report; Phase 9 adds
-> `veris.notifications` — a provider-agnostic alerting platform
-> (`SlackChannel`, `WebhookChannel`, `ConsoleChannel`), a `DriftEngine` for
-> gradual-degradation detection over `RunStore` history, five pluggable
-> `AlertPolicy` implementations, reusable notification templates, and
-> cooldown/rate-limit deduplication plus digest summaries to prevent alert
-> spam. Nothing in Phases 1-8 changed to gain monitoring — every input is
-> a plain model those phases already produce.
+> run into a standalone HTML/JSON/Markdown report; Phase 9 added
+> `veris.notifications` — a provider-agnostic alerting platform, a
+> `DriftEngine`, five pluggable `AlertPolicy` implementations, and
+> cooldown/rate-limit deduplication plus digest summaries; Phase 10 added
+> `veris.pipeline` — orchestrating evaluation, regression, storage,
+> reporting, and notifications into one CI/CD run, reporting outcomes back
+> to GitHub via a pluggable `SCMProvider`; Phase 11 added `veris.api` — a
+> versioned FastAPI REST layer exposing every prior phase through HTTP,
+> with its own auth, DI, middleware, and OpenAPI documentation; Phase 12
+> adds production deployment and operations: strongly-typed runtime
+> profiles (`veris.profiles`), a full Docker Compose topology (nginx,
+> Redis, Prometheus, Grafana, persistent volumes, health checks, graceful
+> shutdown), a backend-agnostic background job system (`veris.jobs`), a
+> `Cache` abstraction (`veris.cache`), expanded observability
+> (`veris.observability`: tracing hooks, runtime diagnostics), release
+> metadata (`veris.release`), and a polished `veris` CLI
+> (`veris.cli`: serve/evaluate/report/migrate/config/worker/version/doctor).
+> Nothing in Phases 1-11 changed to gain any of this — every new package
+> composes what already existed.
 
 ## Requirements
 
@@ -63,6 +74,19 @@ Runtime configuration is environment-variable driven, defined in
 [`src/veris/config.py`](src/veris/config.py) via `pydantic-settings`. All
 variables use the `VERIS_` prefix. See [`.env.example`](.env.example) for
 the full list of supported variables.
+
+### Runtime profiles
+
+`VERIS_ENVIRONMENT` selects one of five runtime profiles: `development`,
+`testing`, `staging`, `production`, `demo`. [`src/veris/profiles.py`](src/veris/profiles.py)
+is the single place that says what each profile suggests to
+environment-aware subsystems (today: log level/format and the default
+`Cache` backend) via `get_profile_defaults()`. A profile's suggestion is
+purely advisory — every subsystem's own environment variable still wins
+when set explicitly, and no `Settings` field's own default changes based
+on the active profile. `development`/`testing`/`demo` default to an
+in-memory cache with verbose console logging; `staging`/`production`
+default to a shared Redis cache with structured JSON logging.
 
 ## Logging
 
@@ -255,7 +279,30 @@ Call `configure_logging()` once at process start-up. Output format
 │       ├── auth/                                  # Authenticator port + NoOp/APIKey implementations
 │       ├── middleware/                              # RequestID, Observability, SecurityHeaders
 │       └── exceptions/                                # Typed APIError hierarchy + registered handlers
+│   ├── profiles.py                     # Runtime profile defaults (Phase 12 Part A)
+│   ├── release.py                       # ReleaseInfo: version, git SHA, build timestamp, schema (Part G)
+│   ├── cache/                             # Cache abstraction (Part E)
+│   │   ├── cache.py                          # Cache interface (port)
+│   │   ├── memory.py                          # MemoryCache
+│   │   ├── redis_cache.py                      # RedisCache
+│   │   └── config.py                            # CacheSettings (VERIS_CACHE_ prefix)
+│   ├── jobs/                              # Background job system (Part C)
+│   │   ├── models.py                         # Job, JobStatus
+│   │   ├── queue.py                           # JobQueue interface (port)
+│   │   ├── memory_queue.py                     # InMemoryJobQueue
+│   │   ├── runner.py                            # JobRunner — handler registry + dispatch
+│   │   ├── worker.py                             # Worker — dequeue/execute loop, graceful stop
+│   │   └── handlers/                              # evaluation/reporting/notification/drift jobs
+│   ├── observability/                     # Tracing hooks + runtime diagnostics (Part D)
+│   │   ├── tracing.py                        # Tracer interface (port) + LoggingTracer
+│   │   └── diagnostics.py                     # run_diagnostics() — backs `veris doctor`
+│   └── cli/                               # The `veris` console script (Part F)
+│       └── {serve,evaluate,report,migrate,config,worker,version,doctor}.py
 ├── docs/architecture/             # Mermaid architecture diagrams (GitHub-rendered)
+├── deploy/                       # Deployment assets composed by docker-compose.yml (Phase 12 Part B)
+│   ├── nginx/nginx.conf              # Reverse proxy in front of the app service
+│   ├── prometheus/prometheus.yml      # Scrape config targeting app:8000/metrics
+│   └── grafana/provisioning/           # Auto-provisioned Prometheus datasource
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/             # GitHub Actions
 │   ├── ci.yml                        # Lint + test CI pipeline
@@ -263,8 +310,8 @@ Call `configure_logging()` once at process start-up. Output format
 │   ├── report.yml                      # Regenerates the HTML report after a merge
 │   ├── nightly.yml                      # Scheduled regression monitoring + drift detection
 │   └── release.yml                       # Stricter evaluation gate for tagged releases
-├── Dockerfile                     # Multi-stage, uv-based image
-├── docker-compose.yml             # Local container orchestration
+├── Dockerfile                     # Multi-stage, uv-based image; runs `veris serve`
+├── docker-compose.yml             # app, worker, redis, nginx, prometheus, grafana
 ├── pyproject.toml                 # Dependencies + tool configuration
 └── Makefile                       # Common developer commands
 ```
@@ -1914,11 +1961,135 @@ curl http://127.0.0.1:8000/api/v1/runs?task_name=email_classification&limit=10
  "total": 1, "limit": 10, "offset": 0}
 ```
 
-## Docker
+## Deployment and operations
+
+Phase 12 turns Veris into a deployable system: a full Docker Compose
+topology, a backend-agnostic background job system, a `Cache`
+abstraction, expanded observability, release metadata, and a polished
+CLI. None of it changes any engine from Phases 1-11 — every piece here
+composes what already existed, the same additive pattern every earlier
+phase followed.
+
+### Docker Compose topology
 
 ```bash
 make docker-build
-make docker-up
+make docker-up      # or: docker compose up
+```
+
+`docker-compose.yml` declares six services:
+
+| Service      | Role                                                              |
+|--------------|--------------------------------------------------------------------|
+| `app`        | The FastAPI REST API (`veris serve`), port 8000                     |
+| `worker`     | A background job `Worker` (`veris worker`), processing the job queue |
+| `redis`      | Shared cache backend (`VERIS_CACHE_BACKEND=redis` in compose)         |
+| `nginx`      | Reverse proxy in front of `app`, port 80 ([`deploy/nginx/nginx.conf`](deploy/nginx/nginx.conf)) |
+| `prometheus` | Scrapes `app:8000/metrics` ([`deploy/prometheus/prometheus.yml`](deploy/prometheus/prometheus.yml)) |
+| `grafana`    | Dashboards over Prometheus, port 3000, datasource auto-provisioned  |
+
+`app`'s SQLite database and generated reports live on named volumes
+(`veris-data`, `veris-reports`) shared with `worker`, so either process
+can read what the other wrote. `app` and `redis` each define a
+`healthcheck`; `worker` and `nginx` use `depends_on: condition:
+service_healthy` so they only start once their dependencies can actually
+serve traffic — real startup ordering, not just container-start ordering.
+Every long-running service sets `restart: unless-stopped`; `app` and
+`worker` additionally set `stop_grace_period: 30s` so in-flight requests
+and jobs get a chance to finish before a `docker compose down` kills them
+— combined with the FastAPI app's own lifespan shutdown hook (below),
+that's graceful shutdown end to end.
+
+### Graceful shutdown
+
+`create_app()` (Phase 11) now registers a `lifespan` context manager: on
+shutdown, it disposes the `SQLiteRunStore`'s underlying SQLAlchemy engine
+(`Database.dispose()`), releasing pooled connections cleanly instead of
+leaving them open until the process is killed.
+
+### Background job system
+
+[`src/veris/jobs/`](src/veris/jobs/) is a small, backend-agnostic job
+queue: `Job` / `JobStatus` (pending → running → succeeded/failed),
+`JobQueue` (a port — `InMemoryJobQueue` is the zero-config default),
+`JobRunner` (a `job_type -> handler` registry), and `Worker` (dequeues
+and executes jobs in a loop until `stop()` is called). Four handlers ship
+built in — `evaluation`, `reporting`, `notification`, `drift` — each a
+thin composition of the exact same engines the API and pipeline already
+use (`EvaluationRunner`, `ReportBuilder`, `NotificationDispatcher`,
+`DriftEngine`); nothing about evaluation, reporting, notification, or
+drift detection is reimplemented for the job system.
+
+```bash
+uv run veris worker   # or: make worker
+```
+
+The `JobQueue` port is deliberately shaped so a future Celery/RQ/Dramatiq
+backend could replace `InMemoryJobQueue` without `JobRunner`, `Worker`, or
+any handler changing.
+
+### Caching
+
+[`src/veris/cache/`](src/veris/cache/) defines `Cache` (a port: `get` /
+`set` / `delete` / `clear`, sync — every current caller is itself sync),
+with `MemoryCache` (zero-config default) and `RedisCache` (shared,
+cross-process) implementations. `create_default_cache()` picks a backend
+the same way every other `create_default_*` factory resolves its
+default: `CacheSettings.backend` wins if set, otherwise the active
+runtime profile's suggestion applies. `RedisCache` treats every
+`redis.RedisError` as a miss/no-op rather than propagating it — a Redis
+outage degrades caching, never the caller's business logic.
+
+Applied today to `ConfigService.get_config()` (`GET /api/v1/config`):
+assembling the sanitized configuration snapshot is cheap but not free,
+and it never changes mid-process, so a 30-second cache entry avoids
+rebuilding it on every call — purely additive; passing no cache
+reproduces the exact pre-Phase-12 behavior.
+
+### Observability
+
+Phase 11 already covers structured logs, Prometheus metrics,
+request-correlation ids, and liveness/readiness. Phase 12 adds:
+
+- **Tracing hooks** — [`veris.observability.tracing`](src/veris/observability/tracing.py):
+  a `Tracer` port with a `LoggingTracer` default, logging each named
+  span's duration and correlation id. `Worker` wraps every job execution
+  in a span correlated by `job_id`.
+- **Runtime diagnostics** — [`veris.observability.diagnostics`](src/veris/observability/diagnostics.py):
+  `run_diagnostics()` checks Python version, settings, storage, and
+  cache, each reported (never raised) as healthy/unhealthy — backs `veris doctor`.
+- **Release metadata** — see below, extending `GET /api/v1/version`.
+
+### Release management
+
+[`src/veris/release.py`](src/veris/release.py) exposes `ReleaseInfo`:
+package version, git SHA, build timestamp, schema version, migration
+version. `git_sha`/`build_timestamp` are normally baked into the Docker
+image at build time (`docker build --build-arg GIT_SHA=$(git rev-parse
+--short HEAD) --build-arg BUILD_TIMESTAMP=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+...`, setting `VERIS_GIT_SHA`/`VERIS_BUILD_TIMESTAMP`); outside a
+container, the git SHA is best-effort detected from the local checkout.
+`GET /api/v1/version` reports all of it.
+
+### CLI
+
+Installed as the `veris` console script:
+
+| Command          | Purpose                                              |
+|-------------------|--------------------------------------------------------|
+| `veris serve`     | Run the REST API with uvicorn                           |
+| `veris evaluate`  | Run one evaluation task and print a summary              |
+| `veris report`    | Generate the HTML report for a persisted run               |
+| `veris migrate`   | Create/update the persistent storage schema                 |
+| `veris config`    | Print the sanitized runtime configuration as JSON             |
+| `veris worker`    | Run a background job worker until SIGINT/SIGTERM               |
+| `veris version`   | Print release/build metadata as JSON                             |
+| `veris doctor`    | Run runtime diagnostics; exits non-zero if any check fails        |
+
+```bash
+uv run veris evaluate --task-name email_classification --model gpt-4o-mini \
+  --provider mock --metrics accuracy,latency --prompt-version v1
+uv run veris doctor
 ```
 
 ## Tooling
@@ -1937,4 +2108,6 @@ every push and pull request to `main`. Four additional workflows
 (`evaluate.yml`, `report.yml`, `nightly.yml`, `release.yml`) drive the
 evaluation pipeline itself — see
 [CI/CD integration and SCM platform](#cicd-integration-and-scm-platform)
-above. Deployment is out of scope for this phase.
+above. See [Deployment and operations](#deployment-and-operations) above
+for how a built image is actually deployed (Docker Compose, background
+workers, caching, CLI, observability).

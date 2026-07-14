@@ -9,6 +9,8 @@ produces a fully independent instance.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,12 +29,14 @@ from veris.api.middleware import (
     SecurityHeadersMiddleware,
 )
 from veris.api.routers import api_router
+from veris.cache import create_default_cache
 from veris.evaluation.runner import EvaluationRunner
 from veris.notifications import create_default_dispatcher
 from veris.notifications.config import NotificationConfig
 from veris.pipeline import PipelineConfig, create_default_evaluation_pipeline
 from veris.reporting.builder import ReportBuilder
 from veris.storage import create_default_run_store
+from veris.storage.sqlite import SQLiteRunStore
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -67,6 +71,7 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         version=resolved_settings.version,
         openapi_tags=_TAGS_METADATA,
         generate_unique_id_function=lambda route: route.name,
+        lifespan=_lifespan,
     )
 
     _configure_state(app, resolved_settings)
@@ -80,6 +85,23 @@ def create_app(settings: APISettings | None = None) -> FastAPI:
         resolved_settings.auth_mode,
     )
     return app
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Serve requests, then release pooled resources on shutdown (Part B: graceful shutdown).
+
+    Args:
+        app: The FastAPI app, with state already configured by `_configure_state`.
+
+    Yields:
+        Control to FastAPI for the app's serving lifetime.
+    """
+    yield
+    _LOGGER.info("Veris API shutting down: releasing resources")
+    run_store = app.state.run_store
+    if isinstance(run_store, SQLiteRunStore):
+        run_store.database.dispose()
 
 
 def _configure_state(app: FastAPI, settings: APISettings) -> None:
@@ -112,6 +134,7 @@ def _configure_state(app: FastAPI, settings: APISettings) -> None:
     app.state.authenticator = authenticator
     app.state.metrics_registry = metrics_registry
     app.state.metrics = create_metrics(metrics_registry)
+    app.state.cache = create_default_cache()
 
 
 def _configure_middleware(app: FastAPI, settings: APISettings) -> None:

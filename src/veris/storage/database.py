@@ -78,6 +78,15 @@ class Database:
             raise StorageError(f"Failed to create database schema: {exc}") from exc
         _LOGGER.info("Database schema ready: url=%s", self._database_url)
 
+    def dispose(self) -> None:
+        """Release every pooled connection this database's engine holds.
+
+        Intended for graceful shutdown: once called, this `Database`
+        should not be used again.
+        """
+        self._engine.dispose()
+        _LOGGER.info("Disposed database engine: url=%s", self._database_url)
+
     @contextmanager
     def session(self) -> Iterator[Session]:
         """Open a new session, holding this database's lock for its lifetime.

@@ -9,6 +9,7 @@ per test) is fully isolated and independently overridable via
 
 from __future__ import annotations
 
+from veris.api.dependencies.cache import get_cache
 from veris.api.dependencies.common import get_resource_metadata
 from veris.api.dependencies.logging import get_request_logger
 from veris.api.dependencies.metrics import get_metrics
@@ -29,6 +30,7 @@ from veris.api.dependencies.storage import get_comparison_repository, get_run_st
 
 __all__ = [
     "get_api_settings",
+    "get_cache",
     "get_comparison_repository",
     "get_config_service",
     "get_evaluation_pipeline",

@@ -42,3 +42,9 @@ class VersionResponse(BaseModel):
     version: str = Field(..., description="The Veris application version.")
     api_version: str = Field(..., description="The API contract version, e.g. 'v1'.")
     environment: str = Field(..., description="The deployment environment name.")
+    git_sha: str | None = Field(default=None, description="The git commit this build was cut from.")
+    build_timestamp: str | None = Field(
+        default=None, description="When this image was built, ISO 8601."
+    )
+    schema_version: int = Field(..., description="The persisted database schema version.")
+    migration_version: int = Field(..., description="The applied migration version.")

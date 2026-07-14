@@ -1,4 +1,4 @@
-.PHONY: help install lint format typecheck test check clean docker-build docker-up docker-down
+.PHONY: help install lint format typecheck test check clean docker-build docker-up docker-down serve worker cli-version cli-doctor
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-16s %s\n", $$1, $$2}'
@@ -34,3 +34,15 @@ docker-up: ## Start the app container
 
 docker-down: ## Stop and remove containers
 	docker compose down
+
+serve: ## Run the Veris API locally with uvicorn
+	uv run veris serve
+
+worker: ## Run a background job worker locally
+	uv run veris worker
+
+cli-version: ## Print release/build metadata
+	uv run veris version
+
+cli-doctor: ## Run runtime diagnostics
+	uv run veris doctor

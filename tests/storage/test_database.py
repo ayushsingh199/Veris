@@ -128,3 +128,15 @@ def test_create_schema_wraps_unexpected_errors(database: Database) -> None:
         pytest.raises(StorageError),
     ):
         database.create_schema()
+
+
+def test_dispose_releases_the_engines_connection_pool(database: Database) -> None:
+    """dispose() (Phase 12 Part B: graceful shutdown) disposes the underlying engine."""
+    with patch.object(database._engine, "dispose") as mock_dispose:
+        database.dispose()
+    mock_dispose.assert_called_once()
+
+
+def test_sqlite_run_store_exposes_its_database(database: Database, store: SQLiteRunStore) -> None:
+    """`SQLiteRunStore.database` returns the exact Database it was constructed with."""
+    assert store.database is database

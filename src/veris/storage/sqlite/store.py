@@ -39,6 +39,11 @@ class SQLiteRunStore(RunStore, ComparisonRepository):
         self._queries = _RunQueries(database)
         self._comparisons = _ComparisonStore(database)
 
+    @property
+    def database(self) -> Database:
+        """The underlying `Database`, exposed for lifecycle management (e.g. graceful shutdown)."""
+        return self._database
+
     def save_run(self, result: EvaluationResult, tags: Sequence[str] = ()) -> RunMetadata:
         """See `RunStore.save_run`."""
         return self._writer.save_run(result, tags)

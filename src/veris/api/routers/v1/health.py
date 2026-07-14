@@ -11,6 +11,7 @@ from veris.api.dependencies.services import get_health_service
 from veris.api.dependencies.settings import get_api_settings
 from veris.api.schemas.health import HealthResponse, ReadinessCheck, ReadyResponse, VersionResponse
 from veris.api.services.health_service import HealthService
+from veris.release import get_release_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -64,6 +65,13 @@ async def get_version(settings: APISettings = Depends(get_api_settings)) -> Vers
     Returns:
         The `VersionResponse`.
     """
+    release = get_release_info()
     return VersionResponse(
-        version=settings.version, api_version=API_VERSION, environment=settings.environment
+        version=settings.version,
+        api_version=API_VERSION,
+        environment=settings.environment,
+        git_sha=release.git_sha,
+        build_timestamp=release.build_timestamp,
+        schema_version=release.schema_version,
+        migration_version=release.migration_version,
     )

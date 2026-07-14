@@ -29,15 +29,29 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # ---------------------------------------------------------------------------
 FROM python:3.11-slim AS runtime
 
+# Populated at build time via `docker build --build-arg GIT_SHA=... --build-arg
+# BUILD_TIMESTAMP=...` (the CI workflow does this); `veris.release` reads the
+# resulting env vars, falling back to `unknown`/local git detection when unset.
+ARG GIT_SHA=unknown
+ARG BUILD_TIMESTAMP=unknown
+
 RUN groupadd --system app && useradd --system --gid app --home /app app
 
 WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    VERIS_GIT_SHA=${GIT_SHA} \
+    VERIS_BUILD_TIMESTAMP=${BUILD_TIMESTAMP}
 
 COPY --from=builder --chown=app:app /app/.venv ./.venv
 COPY --chown=app:app src ./src
 
-USER app
+RUN mkdir -p /app/data /app/reports && chown app:app /app/data /app/reports
 
-CMD ["python", "-c", "import veris as m; print(m.__version__)"]
+USER app
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/api/v1/health', timeout=3)" || exit 1
+
+CMD ["veris", "serve", "--host", "0.0.0.0", "--port", "8000"]

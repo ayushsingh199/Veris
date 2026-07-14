@@ -11,16 +11,19 @@ from __future__ import annotations
 
 from veris.api.dependencies.cache import get_cache
 from veris.api.dependencies.common import get_resource_metadata
+from veris.api.dependencies.content import get_dataset_loader, get_prompt_loader
 from veris.api.dependencies.logging import get_request_logger
 from veris.api.dependencies.metrics import get_metrics
 from veris.api.dependencies.notifications import get_notification_dispatcher
 from veris.api.dependencies.pipeline import get_evaluation_pipeline
 from veris.api.dependencies.services import (
     get_config_service,
+    get_dataset_service,
     get_evaluation_service,
     get_health_service,
     get_notification_service,
     get_pipeline_service,
+    get_prompt_service,
     get_regression_service,
     get_report_service,
     get_run_service,
@@ -33,6 +36,8 @@ __all__ = [
     "get_cache",
     "get_comparison_repository",
     "get_config_service",
+    "get_dataset_loader",
+    "get_dataset_service",
     "get_evaluation_pipeline",
     "get_evaluation_service",
     "get_health_service",
@@ -40,6 +45,8 @@ __all__ = [
     "get_notification_dispatcher",
     "get_notification_service",
     "get_pipeline_service",
+    "get_prompt_loader",
+    "get_prompt_service",
     "get_regression_service",
     "get_report_service",
     "get_request_logger",

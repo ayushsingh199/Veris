@@ -6,10 +6,12 @@ from fastapi import APIRouter
 
 from veris.api.routers.v1 import (
     config,
+    datasets,
     evaluations,
     health,
     notifications,
     pipeline,
+    prompts,
     regressions,
     reports,
     runs,
@@ -24,5 +26,7 @@ router.include_router(reports.router)
 router.include_router(notifications.router)
 router.include_router(pipeline.router)
 router.include_router(config.router)
+router.include_router(prompts.router)
+router.include_router(datasets.router)
 
 __all__ = ["router"]

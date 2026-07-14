@@ -2,7 +2,7 @@
 
 A production-quality **Model Regression Detection System**.
 
-> **Status:** Phase 12 — production deployment and operations platform.
+> **Status:** Phase 13 — Veris Studio, the product frontend.
 > Phase 1 laid down project infrastructure; Phase 2 added versioned prompt
 > storage; Phase 3 added an LLM abstraction and `CustomerSupportClassifier`;
 > Phase 4 added a provider registry/factory and a hand-curated golden
@@ -28,9 +28,18 @@ A production-quality **Model Regression Detection System**.
 > `Cache` abstraction (`veris.cache`), expanded observability
 > (`veris.observability`: tracing hooks, runtime diagnostics), release
 > metadata (`veris.release`), and a polished `veris` CLI
-> (`veris.cli`: serve/evaluate/report/migrate/config/worker/version/doctor).
-> Nothing in Phases 1-11 changed to gain any of this — every new package
-> composes what already existed.
+> (`veris.cli`: serve/evaluate/report/migrate/config/worker/version/doctor);
+> Phase 13 adds **Veris Studio** (`frontend/`) — a Next.js 15 product
+> experience for everything Phases 1-12 built: a landing page, an
+> executive dashboard, a GitHub-Actions-style run explorer, a flagship
+> regression viewer with side-by-side output diffing, prompt/dataset
+> browsers, report preview, a notification center, settings, and a
+> Raycast-style ⌘K command palette — plus two small, justified REST
+> additions (`GET /api/v1/prompts`, `GET /api/v1/datasets`,
+> `GET /api/v1/runs/{run_id}/predictions`) so those pages have real data
+> instead of placeholders. Nothing in Phases 1-12 changed to gain any of
+> this — every new package (and the frontend itself) composes what
+> already existed.
 
 ## Requirements
 
@@ -303,6 +312,13 @@ Call `configure_logging()` once at process start-up. Output format
 │   ├── nginx/nginx.conf              # Reverse proxy in front of the app service
 │   ├── prometheus/prometheus.yml      # Scrape config targeting app:8000/metrics
 │   └── grafana/provisioning/           # Auto-provisioned Prometheus datasource
+├── frontend/                     # Veris Studio — Next.js 15 product frontend (Phase 13)
+│   └── src/{app,components,hooks,services,lib,providers,types,styles}/
+├── scripts/
+│   └── seed_demo_data.py          # Generates demo/veris.db + demo/reports/ (mock provider)
+├── demo/                          # Bundled Demo Mode data (committed; see `make demo-seed`)
+│   ├── veris.db                      # Pre-seeded SQLite database
+│   └── reports/                        # Pre-rendered HTML reports
 ├── tests/                        # Test suite (mirrors src/ layout)
 ├── .github/workflows/             # GitHub Actions
 │   ├── ci.yml                        # Lint + test CI pipeline
@@ -2091,6 +2107,94 @@ uv run veris evaluate --task-name email_classification --model gpt-4o-mini \
   --provider mock --metrics accuracy,latency --prompt-version v1
 uv run veris doctor
 ```
+
+## Veris Studio (Frontend)
+
+`frontend/` is a standalone Next.js 15 (App Router) + React 19 + TypeScript
+product that talks to `veris.api` over HTTP. See
+[Veris Studio Frontend](docs/architecture/frontend-platform.md) for the full
+layered-architecture diagram; the summary:
+
+```
+frontend/src/
+├── app/                    # Next.js App Router
+│   ├── (marketing)/            # Public landing page — no auth, no API calls
+│   ├── (app)/                    # Protected app shell (sidebar, topbar, ⌘K)
+│   │   ├── dashboard/                # Executive dashboard: KPIs, trends, activity
+│   │   ├── runs/[runId]/               # GitHub-Actions-style run explorer
+│   │   ├── regressions/[comparisonId]/   # Flagship: side-by-side output diffing
+│   │   ├── prompts/[version]/              # Prompt version browser + diff
+│   │   ├── datasets/                         # Golden dataset explorer (virtualized)
+│   │   ├── reports/[runId]/                    # HTML report preview/fullscreen/download
+│   │   ├── notifications/                        # Regression-driven alert timeline
+│   │   └── settings/                               # Config, API key, diagnostics
+│   ├── not-found.tsx / error.tsx                    # 404 / 500 pages
+│   └── icon.svg                                       # Favicon
+├── components/
+│   ├── ui/                 # shadcn/ui primitives
+│   ├── design-system/      # MetricCard, DataTable, StatusBadge, CommandPalette, ...
+│   ├── charts/             # PlotlyChart wrapper + trend/comparison charts
+│   ├── diff/               # TextDiff — word-level output diffing
+│   └── landing/            # Hero, Features, Testimonials, FAQ, Footer
+├── hooks/                  # TanStack Query hooks (useRuns, useRegressions, ...)
+├── services/               # Typed API clients — the only place fetch() is called
+├── lib/                    # format.ts, metrics.ts, constants.ts, utils.ts
+├── providers/              # QueryProvider, ThemeProvider, AuthProvider
+├── types/api.ts            # TypeScript mirrors of every API schema
+└── styles/brand.css        # Brand tokens, gradients, glassmorphism utilities
+```
+
+### Design system
+
+Built on **shadcn/ui** + **Tailwind CSS v4**, with a violet/sky brand
+gradient (`--brand` tokens in `styles/brand.css`), **Framer Motion** page
+transitions and micro-animations, **next-themes** for dark/light/system
+(persisted), **cmdk** for the ⌘K command palette, **Sonner** for toasts,
+and **Plotly** (`react-plotly.js`) for every interactive chart — the same
+charting library `veris.reporting`'s HTML reports already use.
+
+### Running locally
+
+```bash
+cd frontend
+npm install
+cp .env.example .env.local   # NEXT_PUBLIC_API_BASE_URL, NEXT_PUBLIC_DEMO_MODE
+npm run dev                  # requires `veris serve` running separately
+```
+
+```bash
+cd frontend
+npm run lint        # ESLint (next/core-web-vitals + next/typescript)
+npm run type-check  # tsc --noEmit
+npm run test        # Vitest + Testing Library
+npm run build       # Production build
+```
+
+### Demo Mode
+
+**No OpenAI/Anthropic API key or network access is required.** From the
+repository root:
+
+```bash
+make demo-seed   # generates demo/veris.db + demo/reports/*.html via the mock provider
+make demo        # serves the API against that demo database
+```
+
+Then, in another terminal:
+
+```bash
+make frontend-install
+make frontend-dev   # NEXT_PUBLIC_DEMO_MODE=true — shows the "simulated data" banner
+```
+
+`scripts/seed_demo_data.py` runs the real, unchanged `EvaluationPipeline`
+(Phase 10) four times against the mock LLM provider and the real,
+committed `prompts/`/`golden_dataset/` — two runs on prompt `v1`, one on
+`v2` — producing genuine (not scripted) regression comparisons: whatever
+the deterministic mock provider's prompt-seeded output actually differs
+on between versions is what gets flagged. `demo/veris.db` and
+`demo/reports/*.html` are committed to the repository so a fresh clone is
+immediately browsable.
 
 ## Tooling
 

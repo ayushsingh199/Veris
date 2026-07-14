@@ -9,8 +9,14 @@ from fastapi import APIRouter, Depends, Query
 from veris.api.auth import require_authentication
 from veris.api.dependencies.services import get_run_service
 from veris.api.schemas.common import PaginatedResponse
-from veris.api.schemas.runs import RunDeleteResponse, RunDetail, RunSummary
+from veris.api.schemas.runs import (
+    PredictionRecordResponse,
+    RunDeleteResponse,
+    RunDetail,
+    RunSummary,
+)
 from veris.api.services.run_service import RunService
+from veris.evaluation.models import PredictionRecord
 from veris.regression.models import RunMetadata
 
 _LOGGER = logging.getLogger(__name__)
@@ -98,6 +104,50 @@ async def get_run(run_id: str, service: RunService = Depends(get_run_service)) -
         The `RunDetail`.
     """
     return _to_detail(service.get_run(run_id))
+
+
+def _to_prediction_response(prediction: PredictionRecord) -> PredictionRecordResponse:
+    """Map a `PredictionRecord` domain model to its API response schema.
+
+    Args:
+        prediction: The domain model to map.
+
+    Returns:
+        The mapped `PredictionRecordResponse`.
+    """
+    return PredictionRecordResponse(
+        record_id=prediction.record_id,
+        input=prediction.input,
+        expected_output=prediction.expected_output,
+        actual_output=prediction.actual_output,
+        error=prediction.error,
+        latency_ms=prediction.latency_ms,
+        input_tokens=prediction.input_tokens,
+        output_tokens=prediction.output_tokens,
+        total_tokens=prediction.total_tokens,
+        estimated_cost=prediction.estimated_cost,
+        timestamp=prediction.timestamp,
+    )
+
+
+@router.get(
+    "/{run_id}/predictions",
+    response_model=list[PredictionRecordResponse],
+    summary="Get a run's per-record predictions",
+)
+async def get_run_predictions(
+    run_id: str, service: RunService = Depends(get_run_service)
+) -> list[PredictionRecordResponse]:
+    """Retrieve every per-record prediction persisted with a run.
+
+    Args:
+        run_id: The run identifier to look up.
+        service: Injected `RunService`.
+
+    Returns:
+        The run's `PredictionRecordResponse` list.
+    """
+    return [_to_prediction_response(prediction) for prediction in service.get_predictions(run_id)]
 
 
 @router.delete("/{run_id}", response_model=RunDeleteResponse, summary="Delete a run")

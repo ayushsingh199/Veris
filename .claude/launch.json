@@ -1,0 +1,20 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "veris-api-demo",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "VERIS_STORAGE_DATABASE_URL=sqlite:///demo/veris.db VERIS_API_REPORTS_OUTPUT_DIR=demo/reports uv run veris serve --port 8000"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "veris-frontend",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd frontend && NEXT_PUBLIC_DEMO_MODE=true npm run dev"],
+      "port": 3000
+    }
+  ]
+}

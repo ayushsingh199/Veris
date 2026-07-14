@@ -21,6 +21,8 @@ venv/
 # Persistent storage (SQLite database, generated at runtime)
 *.db
 *.db-journal
+# Demo Mode's bundled sample database is checked in deliberately (scripts/seed_demo_data.py)
+!/demo/veris.db
 
 # Testing & coverage
 .pytest_cache/

@@ -1,0 +1,1716 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Veris Report — email_classification (e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887)</title>
+  <style>/* Veris evaluation report — internal engineering dashboard styling. */
+
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --border: #dde1e6;
+  --text: #1a1d23;
+  --text-muted: #5b6270;
+  --accent: #2f6fed;
+  --pass: #2f9e44;
+  --pass-bg: #e6f7ea;
+  --warning: #e8590c;
+  --warning-bg: #fff1e6;
+  --critical: #c92a2a;
+  --critical-bg: #fde8e8;
+  --info: #1971c2;
+  --info-bg: #e7f3ff;
+  --neutral: #5b6270;
+  --neutral-bg: #eceff2;
+  --diff-new: #fde8e8;
+  --diff-resolved: #e6f7ea;
+  --diff-unchanged: #f1f2f4;
+  --diff-changed: #fff8e1;
+  --shadow: 0 1px 2px rgba(20, 22, 28, 0.06), 0 1px 6px rgba(20, 22, 28, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14161a;
+    --surface: #1c1f26;
+    --border: #2c313c;
+    --text: #e7e9ee;
+    --text-muted: #97a0b0;
+    --accent: #6d9bff;
+    --pass: #51cf66;
+    --pass-bg: #113321;
+    --warning: #ff922b;
+    --warning-bg: #3a2410;
+    --critical: #ff6b6b;
+    --critical-bg: #3a1414;
+    --info: #4dabf7;
+    --info-bg: #10263a;
+    --neutral: #97a0b0;
+    --neutral-bg: #262b34;
+    --diff-new: #3a1414;
+    --diff-resolved: #113321;
+    --diff-unchanged: #20242c;
+    --diff-changed: #3a2f10;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 6px rgba(0, 0, 0, 0.2);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14161a;
+  --surface: #1c1f26;
+  --border: #2c313c;
+  --text: #e7e9ee;
+  --text-muted: #97a0b0;
+  --accent: #6d9bff;
+  --pass: #51cf66;
+  --pass-bg: #113321;
+  --warning: #ff922b;
+  --warning-bg: #3a2410;
+  --critical: #ff6b6b;
+  --critical-bg: #3a1414;
+  --info: #4dabf7;
+  --info-bg: #10263a;
+  --neutral: #97a0b0;
+  --neutral-bg: #262b34;
+  --diff-new: #3a1414;
+  --diff-resolved: #113321;
+  --diff-unchanged: #20242c;
+  --diff-changed: #3a2f10;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --border: #dde1e6;
+  --text: #1a1d23;
+  --text-muted: #5b6270;
+  --accent: #2f6fed;
+  --pass: #2f9e44;
+  --pass-bg: #e6f7ea;
+  --warning: #e8590c;
+  --warning-bg: #fff1e6;
+  --critical: #c92a2a;
+  --critical-bg: #fde8e8;
+  --info: #1971c2;
+  --info-bg: #e7f3ff;
+  --neutral: #5b6270;
+  --neutral-bg: #eceff2;
+  --diff-new: #fde8e8;
+  --diff-resolved: #e6f7ea;
+  --diff-unchanged: #f1f2f4;
+  --diff-changed: #fff8e1;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--accent);
+}
+
+.report-layout {
+  display: flex;
+  min-height: 100vh;
+}
+
+/* Sticky nav */
+.report-nav {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  width: 220px;
+  flex-shrink: 0;
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  padding: 20px 12px;
+}
+
+.report-nav h1 {
+  font-size: 16px;
+  margin: 0 8px 16px;
+}
+
+.report-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.report-nav a {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.report-nav a:hover {
+  background: var(--neutral-bg);
+  color: var(--text);
+}
+
+.theme-toggle {
+  margin: 0 8px 16px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.report-main {
+  flex: 1;
+  min-width: 0;
+  padding: 24px 32px 64px;
+}
+
+section.report-section {
+  margin-bottom: 28px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+
+.card > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 15px;
+  list-style: none;
+}
+
+.card > summary::-webkit-details-marker {
+  display: none;
+}
+
+.card > summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 8px;
+  transition: transform 0.1s ease;
+}
+
+.card[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.card > summary + * {
+  margin-top: 16px;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.stat-tile {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.stat-tile .label {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.stat-tile .value {
+  font-size: 20px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+th {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+tbody tr:hover {
+  background: var(--neutral-bg);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+code, .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.badge-pass { color: var(--pass); background: var(--pass-bg); }
+.badge-warning { color: var(--warning); background: var(--warning-bg); }
+.badge-critical { color: var(--critical); background: var(--critical-bg); }
+.badge-info { color: var(--info); background: var(--info-bg); }
+.badge-neutral { color: var(--neutral); background: var(--neutral-bg); }
+
+.trend-up { color: var(--critical); }
+.trend-down { color: var(--pass); }
+.trend-flat { color: var(--text-muted); }
+
+/* Diff highlighting */
+tr.diff-new-failure { background: var(--diff-new); }
+tr.diff-resolved-failure { background: var(--diff-resolved); }
+tr.diff-unchanged-failure { background: var(--diff-unchanged); }
+tr.diff-changed-output { background: var(--diff-changed); }
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+.chart-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.chart-card h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #5b6270;
+  font-weight: 600;
+}
+
+footer.report-footer {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 32px;
+}
+
+@media (max-width: 860px) {
+  .report-layout {
+    flex-direction: column;
+  }
+
+  .report-nav {
+    position: static;
+    width: auto;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .report-main {
+    padding: 16px;
+  }
+}
+</style>
+
+</head>
+<body>
+  <div class="report-layout">
+    <nav class="report-nav">
+      <h1>Veris Report</h1>
+      <button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
+      <ul>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#metrics">Metrics</a></li>
+        <li><a href="#regression">Regression Summary</a></li>
+        <li><a href="#rule-results">Rule Results</a></li>
+        <li><a href="#predictions">Prediction Diffs</a></li>
+
+        <li><a href="#timeline">Timeline</a></li>
+        <li><a href="#artifacts">Artifacts</a></li>
+        <li><a href="#run-metadata">Run Metadata</a></li>
+        <li><a href="#storage-metadata">Storage Metadata</a></li>
+      </ul>
+    </nav>
+    <main class="report-main">
+
+<section id="overview" class="report-section">
+  <details class="card" open>
+    <summary>Overview</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Status</div>
+        <div class="value"><span class="badge badge-pass">PASS</span></div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Task</div>
+        <div class="value mono">email_classification</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Model</div>
+        <div class="value mono">gpt-4o-mini</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Provider</div>
+        <div class="value mono">mock</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Success rate</div>
+        <div class="value">100.0%</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Records</div>
+        <div class="value">100 / 100</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Duration</div>
+        <div class="value">0.01s</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Started</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+    </div>
+    <p class="mono" style="color: var(--text-muted); margin-top: 12px;">
+      run_id: e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887
+       · prompt v1
+
+    </p>
+  </details>
+</section>
+      <section id="metrics" class="report-section">
+  <details class="card" open>
+    <summary>Metrics</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th>Value</th>
+            <th>Baseline</th>
+            <th>Delta</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr>
+            <td class="mono">accuracy</td>
+            <td>0.0%</td>
+            <td>0.0%</td>
+            <td class="trend-flat">+0</td>
+          </tr>
+
+          <tr>
+            <td class="mono">latency</td>
+            <td>0 ms</td>
+            <td>0 ms</td>
+            <td class="trend-up">+0.00983</td>
+          </tr>
+
+          <tr>
+            <td class="mono">cost</td>
+            <td>$0.0027</td>
+            <td>—</td>
+            <td class="">—</td>
+          </tr>
+
+          <tr>
+            <td class="mono">token_usage</td>
+            <td>14,312</td>
+            <td>—</td>
+            <td class="">—</td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<section id="regression" class="report-section">
+  <details class="card" open>
+    <summary>Regression Summary</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Overall severity</div>
+        <div class="value"><span class="badge badge-pass">PASS</span></div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Regression score</div>
+        <div class="value">0.0%</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Rules passed</div>
+        <div class="value">5</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Rules failed</div>
+        <div class="value">0</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">New failures</div>
+        <div class="value">0</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Resolved failures</div>
+        <div class="value">0</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Unchanged failures</div>
+        <div class="value">0</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Compared at</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+    </div>
+    <p class="mono" style="color: var(--text-muted); margin-top: 12px;">
+      baseline: a73e1c5c-ca2a-45af-9af1-d88b12dc3d20 → candidate: e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887
+    </p>
+  </details>
+</section>
+
+<section id="rule-results" class="report-section">
+  <details class="card" open>
+    <summary>Rule Results</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Rule</th>
+            <th>Severity</th>
+            <th>Outcome</th>
+            <th>Message</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr>
+            <td class="mono">accuracy_drop</td>
+            <td><span class="badge badge-pass">PASS</span></td>
+            <td><span class="badge badge-pass">Pass</span></td>
+            <td>accuracy: baseline=0.0000 candidate=0.0000 change=+0.0000</td>
+          </tr>
+
+          <tr>
+            <td class="mono">latency_increase</td>
+            <td><span class="badge badge-pass">PASS</span></td>
+            <td><span class="badge badge-pass">Pass</span></td>
+            <td>latency: baseline=0.0075 candidate=0.0173 change=+0.0098</td>
+          </tr>
+
+          <tr>
+            <td class="mono">cost_increase</td>
+            <td><span class="badge badge-pass">PASS</span></td>
+            <td><span class="badge badge-pass">Pass</span></td>
+            <td>metric &#39;cost&#39; not present in both runs</td>
+          </tr>
+
+          <tr>
+            <td class="mono">summary_score_drop</td>
+            <td><span class="badge badge-pass">PASS</span></td>
+            <td><span class="badge badge-pass">Pass</span></td>
+            <td>metric &#39;summary_judge&#39; not present in both runs</td>
+          </tr>
+
+          <tr>
+            <td class="mono">token_spike</td>
+            <td><span class="badge badge-pass">PASS</span></td>
+            <td><span class="badge badge-pass">Pass</span></td>
+            <td>metric &#39;token_usage&#39; not present in both runs</td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<section id="predictions" class="report-section">
+  <details class="card" open>
+    <summary>Prediction Diffs</summary>
+    <p style="color: var(--text-muted); margin-top: 0;">
+      Showing 100 of 100 predictions.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Record</th>
+            <th>Status</th>
+            <th>Expected</th>
+            <th>Actual</th>
+            <th>Latency</th>
+            <th>Error</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-001</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer reports being double-charged for a single subscription and requests a refund.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-e82e9f4d&#34;}</td>
+            <td>1 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-002</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer questions a charge that is higher than the price they expected for their plan.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-d68ad8b5&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-003</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer was billed after cancelling and wants a refund plus cancellation confirmation.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-e6f9b5d8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-004</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer, writing partly in Spanish, asks why they were billed twice this month.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-83c226fc&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-005</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer believes they were overcharged and asks support to check their invoice.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-8727d1ab&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-006</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Frustrated customer sarcastically reports a recurring erroneous charge on a cancelled plan.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-8eaf8517&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-007</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer reports an unspecified problem with payment and asks for it to be investigated.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-e88468cd&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-008</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer disputes a currency conversion charge and requests a missing invoice be resent.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-8ac78308&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-009</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer updated their expired card but the payment-failed status has not cleared, and asks for a manual retry.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-5301b793&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-010</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer&#39;s promo code discount was not applied to their invoice and they want it corrected.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-ad88bae2&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-011</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;A business customer requests PO numbers be added to their billing profile and reissued on recent invoices.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-8d0e6e63&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-012</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer discovered two overlapping subscriptions from an earlier support interaction and requests cancellation, a refund, and an explanation.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-40d2b51f&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-013</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer asks for clarification on an unexpected sales tax line item on their invoice.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-b7911c5c&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-014</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer expected a prorated credit after downgrading their plan but none appeared on their invoice.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-3196a825&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-015</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer wants to know why their referral credit balance was not applied to their latest invoice.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-38035672&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-016</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer disputes a late fee, claiming payment was made on time per their bank confirmation.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-81eb42c3&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-017</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer asks how mid-cycle upgrade billing/proration works before deciding to upgrade.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-c115cca2&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-018</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Angry customer threatens a chargeback over what they consider a second unauthorized charge.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-0ca5cc17&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-019</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer asks whether pausing their subscription preserves unused time or forfeits it.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-8c3b5209&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-020</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer requests a 12-month itemized billing history for accounting purposes.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-bd291473&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-021</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer is confused and upset about being charged automatically after a free trial they believed was free.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-cd136df2&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-022</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer follows up on a refund that is overdue relative to the promised timeline.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-27fb2bd8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-023</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer asks whether nonprofit or student discounts are available.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-70c42b61&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-024</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer wants to update the email address that receives their invoices.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-5f5d7c80&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-025</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;Customer is confused by a rapid sequence of charge, refund, and re-charge on their account.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-1604dcb6&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-026</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports a consistent app crash when opening settings, persisting after reinstall.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-a2c1785a&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-027</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports that the app will not open, with no further detail.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-67559542&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-028</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports a persistent 500 error on the reports page across multiple browsers.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-a92b97a1&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-029</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports the CSV export button is unresponsive with no visible error.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-e6131e4d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-030</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports a general performance degradation over the past week and asks if there&#39;s a known issue.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-5da8e354&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-031</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports a sync delay between the mobile and desktop apps that disrupts team collaboration.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-e527a02d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-032</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Developer reports webhook calls suddenly failing with 401 errors despite an unchanged API key.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-1e1ecae8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-033</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports large file uploads consistently failing partway through.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-6002d1ee&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-034</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports a broken layout specifically on Safari that does not occur in Chrome.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-ea084899&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-035</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports not receiving email notifications despite them being enabled.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-91f5b53b&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-036</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports unreadable black-on-black text in modals when dark mode is enabled.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-3e62ec80&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-037</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports that something is broken without specifying what.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-27c5b354&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-038</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports losing unsaved work because changes fail to save, written partly in Spanish.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-e1b8ea9d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-039</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer sarcastically reports losing 45 minutes of work due to a crash and lack of autosave.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-99bc4075&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-040</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports two related bugs \u2014 broken search results and page freezing \u2014 that began after a recent update.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-9978fb6d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-041</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer is stuck in a login redirect loop despite successful authentication.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-fbc0333d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-042</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports their Zapier integration has stopped triggering without any changes on their end.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-2edeee08&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-043</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports that specific custom columns are missing from their Excel export.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-dee1d86f&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-044</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports scheduled reports arriving an hour off from the configured time, possibly a timezone/DST bug.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-d5dce39b&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-045</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports receiving duplicate push notifications repeatedly for the same event.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-bf96ddf7&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-046</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer using a screen reader reports an accessibility regression where tab names are no longer announced.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-0ec25b93&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-047</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports the mobile app icon still shows outdated branding after a rebrand.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-ac3ac731&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-048</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports the project duplication action hangs indefinitely while other actions work normally.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-8cb1f9a9&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-049</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports table columns getting cut off with no scroll option on narrower browser windows.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-b39cad80&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-050</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;Customer reports an actively ongoing API outage causing production checkout failures and requests immediate escalation.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-368bf7fd&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-051</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer is not receiving password reset emails despite multiple requests.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-b81282eb&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-052</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer reports being unable to log in, with no further detail.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-b741671e&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-053</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer is locked out after failed login attempts and requests an expedited unlock due to a time-sensitive need.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-dad17b1d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-054</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer needs to change their account email but cannot receive verification at the old, inaccessible address.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-af470fd6&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-055</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer lost both their authenticator app and backup codes and cannot pass two-factor authentication.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-7c6dc498&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-056</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer requests permanent deletion of their account and data, with confirmation.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-30fbad9f&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-057</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer requests to change their username to reflect a personal name change.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-d20702f3&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-058</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer wants to merge two accidentally created accounts that each contain important data.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-c547c64e&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-059</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer is concerned about a suspicious login from an unfamiliar location and fears their account is compromised.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-164fd132&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-060</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;New customer cannot verify their email and the resend button appears non-functional, blocking them from accessing the app.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-ced8f2f8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-061</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer requests elevated admin permissions for a team member currently on the account as a regular user.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-6f77cbdd&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-062</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer is locked out of their account and also requests a refund for a charge incurred during the lockout period.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-bf0db571&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-063</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer submits a formal GDPR data access request for their personal data and any third-party sharing.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-d79162d9&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-064</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer requests to transfer workspace ownership after the previous owner left the company.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-b275aa94&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-065</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer reports SSO login via Okta is broken, with users failing to be redirected back after authentication.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-6b9f118c&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-066</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer lost their phone and 2FA backup codes and asks for an alternate identity verification method.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-f28da477&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-067</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer&#39;s account was suspended for an unspecified ToS violation and they are appealing for reinstatement.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-4743d401&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-068</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer&#39;s profile picture upload fails repeatedly despite meeting the stated file requirements.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-8d7262d1&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-069</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer wants to reactivate a previously deactivated account and asks whether their old data was preserved.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-96adcff2&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-070</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer reports an unspecified problem with their account.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-9cf3dff8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-071</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer, writing partly in Spanish, reports their account was suspended and asks why.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-cfdf735e&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-072</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer sarcastically reports being unexpectedly logged out mid-session, losing unsaved work, for the third time in a week.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-c5c779b0&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-073</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer asks whether two people can share equal admin access on one account.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-21d2b0ab&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-074</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Customer asks what happens to shared team projects if they delete their account, before proceeding.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-94afa0dc&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-075</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;Long-time customer with two accounts wants to consolidate into one, transferring select projects and closing the other account.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-7d4fdc13&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-076</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer requests dark mode and calendar sync features while praising the product overall.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-948a182c&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-077</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer sends a compliment thanking support for a smooth data migration experience.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-39d183a3&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-078</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer asks whether an API is available.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-f5677d5e&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-079</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer proposes a partnership/newsletter feature and asks to be connected with the marketing team.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-7704d274&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-080</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;A journalist requests a press interview about the company&#39;s roadmap.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-beec57cd&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-081</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer provides UX feedback that the onboarding flow has too many steps and risks losing new users.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-be28cf46&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-082</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer asks for insight into the product roadmap to inform a purchasing decision.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-66131f73&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-083</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer provides feedback criticizing slow support response times over the past week.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-1e0933c2&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-084</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer requests documentation for custom fields and reports the existing doc link returns a 404.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-9732b2e8&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-085</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer asks for clarification on third-party data processing mentioned in the privacy policy, for a vendor review.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-2b4b20a7&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-086</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer sends a vague check-in message with no specific request stated.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-848adb38&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-087</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Enthusiastic customer praises the new update, notes a minor cosmetic complaint, and requests custom emoji reactions.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-f1a218de&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-088</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer sarcastically comments on receiving a terms-of-service update email, without a specific request.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-89ab8a7d&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-089</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;A job applicant asks about an open support engineer role and where to submit their resume.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-2b8760a0&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-090</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer reports still receiving newsletter emails despite unsubscribing multiple times and asks to be removed.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-6d6d9adb&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-091</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;A prospective enterprise customer asks about custom pricing and a proof-of-concept trial.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-d30eb4a6&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-092</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;An unsolicited, spam-like SEO marketing pitch sent to the support inbox.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-6a20acdc&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-093</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer offers a positive testimonial about time savings and volunteers to be featured in a case study.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-f349c0fe&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-094</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;A screen reader user thanks the company for recent accessibility improvements to forms.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-1f31942c&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-095</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer requests a demo or onboarding call to learn advanced reporting features.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;account&#34;, &#34;summary&#34;: &#34;mock-summary-5604c377&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-096</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer asks whether Spanish-language support is available for their Mexico-based team.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;technical&#34;, &#34;summary&#34;: &#34;mock-summary-de462d2b&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-097</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer casually asks whether a mobile home-screen widget feature exists or is planned.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-f7714418&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-098</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Long-time customer shares detailed positive overall feedback and requests more granular notification controls.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;mock-summary-cc2b19e3&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-099</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Organizer of a local meetup asks whether the company offers event sponsorships.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-bf1558c7&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+          <tr class="diff-changed-output">
+            <td class="mono">email-100</td>
+            <td><span class="badge badge-info">Output changed</span></td>
+            <td class="mono">{&#34;category&#34;: &#34;general&#34;, &#34;summary&#34;: &#34;Customer asks whether the free plan remains free indefinitely, noting the pricing page doesn&#39;t clarify this.&#34;}</td>
+            <td class="mono">{&#34;category&#34;: &#34;billing&#34;, &#34;summary&#34;: &#34;mock-summary-b9203f95&#34;}</td>
+            <td>0 ms</td>
+            <td>—</td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+
+<section id="timeline" class="report-section">
+  <details class="card">
+    <summary>Timeline</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Run</th>
+            <th>Started</th>
+            <th>Duration</th>
+            <th>Outcome</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr>
+            <td class="mono">e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887</td>
+            <td>2026-07-14 12:20:07 UTC</td>
+            <td>0.01s</td>
+            <td><span class="badge badge-pass">Success</span></td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+  </details>
+</section>
+      <section id="artifacts" class="report-section">
+  <details class="card">
+    <summary>Artifacts</summary>
+    <p class="mono" style="color: var(--text-muted); margin-top: 0;">artifacts/e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Logical name</th>
+            <th>File</th>
+          </tr>
+        </thead>
+        <tbody>
+
+          <tr>
+            <td>logs</td>
+            <td class="mono">logs.txt</td>
+          </tr>
+
+          <tr>
+            <td>metadata</td>
+            <td class="mono">metadata.json</td>
+          </tr>
+
+          <tr>
+            <td>metrics</td>
+            <td class="mono">metrics.json</td>
+          </tr>
+
+          <tr>
+            <td>predictions</td>
+            <td class="mono">predictions.json</td>
+          </tr>
+
+          <tr>
+            <td>summary</td>
+            <td class="mono">summary.json</td>
+          </tr>
+
+        </tbody>
+      </table>
+    </div>
+    <p style="color: var(--text-muted);">Created 2026-07-14 12:20:07 UTC</p>
+  </details>
+</section>
+      <section id="run-metadata" class="report-section">
+  <details class="card">
+    <summary>Run Metadata</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Run ID</div>
+        <div class="value mono">e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Task</div>
+        <div class="value mono">email_classification</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Model</div>
+        <div class="value mono">gpt-4o-mini</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Provider</div>
+        <div class="value mono">mock</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Started</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Completed</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Duration</div>
+        <div class="value">0.01s</div>
+      </div>
+    </div>
+
+  </details>
+</section>
+      <section id="storage-metadata" class="report-section">
+  <details class="card">
+    <summary>Storage Metadata</summary>
+    <div class="stat-grid">
+      <div class="stat-tile">
+        <div class="label">Backend</div>
+        <div class="value mono">sqlite</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Schema version</div>
+        <div class="value">1</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Migration version</div>
+        <div class="value">1</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Created</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+      <div class="stat-tile">
+        <div class="label">Updated</div>
+        <div class="value">2026-07-14 12:20:07 UTC</div>
+      </div>
+    </div>
+  </details>
+</section>
+
+      <footer class="report-footer">
+        Generated 2026-07-14 12:20:07 UTC · report schema v1
+        · report version 1 · run e3ff6e92-7aa1-4c4f-a8d7-4ee6993d5887
+      </footer>
+    </main>
+  </div>
+  <script>// Veris evaluation report — minimal vanilla JS, no external dependencies.
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "veris-report-theme";
+  var root = document.documentElement;
+  var toggle = document.querySelector("[data-theme-toggle]");
+
+  function applyTheme(theme) {
+    if (theme === "dark" || theme === "light") {
+      root.setAttribute("data-theme", theme);
+    } else {
+      root.removeAttribute("data-theme");
+    }
+    if (toggle) {
+      var isDark =
+        theme === "dark" ||
+        (!theme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      toggle.textContent = isDark ? "Light mode" : "Dark mode";
+    }
+  }
+
+  function currentTheme() {
+    try {
+      return window.localStorage.getItem(STORAGE_KEY) || "";
+    } catch (err) {
+      return "";
+    }
+  }
+
+  applyTheme(currentTheme());
+
+  if (toggle) {
+    toggle.addEventListener("click", function () {
+      var isDark = root.getAttribute("data-theme") === "dark";
+      var next = isDark ? "light" : "dark";
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next);
+      } catch (err) {
+        // localStorage unavailable (e.g. file:// in some browsers); theme just won't persist.
+      }
+      applyTheme(next);
+    });
+  }
+
+  // Highlight the sticky-nav link for the section currently in view.
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll(".report-nav a[href^='#']"));
+  var sections = navLinks
+    .map(function (link) {
+      return document.getElementById(link.getAttribute("href").slice(1));
+    })
+    .filter(Boolean);
+
+  if (sections.length && "IntersectionObserver" in window) {
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          var link = document.querySelector('.report-nav a[href="#' + entry.target.id + '"]');
+          if (!link) {
+            return;
+          }
+          if (entry.isIntersecting) {
+            navLinks.forEach(function (l) {
+              l.style.background = "";
+              l.style.color = "";
+            });
+            link.style.background = "var(--neutral-bg)";
+            link.style.color = "var(--text)";
+          }
+        });
+      },
+      { rootMargin: "-10% 0px -70% 0px" }
+    );
+    sections.forEach(function (section) {
+      observer.observe(section);
+    });
+  }
+})();
+</script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,3 +54,25 @@ class RunDeleteResponse(BaseModel):
 
     run_id: str = Field(..., description="The run that was deleted.")
     deleted: bool = Field(..., description="Always true; a 404 is raised if the run didn't exist.")
+
+
+class PredictionRecordResponse(BaseModel):
+    """One dataset record's prediction, as persisted with the run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    record_id: str = Field(..., description="The dataset record's unique identifier.")
+    input: dict[str, Any] = Field(..., description="The raw dataset record, for traceability.")
+    expected_output: dict[str, Any] = Field(..., description="Ground-truth output fields.")
+    actual_output: dict[str, Any] | None = Field(
+        default=None, description="The model's parsed output fields, if the prediction succeeded."
+    )
+    error: str | None = Field(
+        default=None, description="Failure message, if the prediction failed."
+    )
+    latency_ms: float | None = Field(default=None, description="Request latency in milliseconds.")
+    input_tokens: int | None = Field(default=None, description="Prompt tokens consumed.")
+    output_tokens: int | None = Field(default=None, description="Completion tokens generated.")
+    total_tokens: int | None = Field(default=None, description="input_tokens + output_tokens.")
+    estimated_cost: float | None = Field(default=None, description="Estimated cost in USD.")
+    timestamp: datetime = Field(..., description="Timezone-aware time the prediction completed.")

@@ -32,6 +32,13 @@ def test_delete_run_raises_when_no_store_configured() -> None:
         service.delete_run("run-1")
 
 
+def test_get_predictions_raises_when_no_store_configured() -> None:
+    """get_predictions raises ServiceUnavailableAPIError when no RunStore is configured."""
+    service = RunService(run_store=None)
+    with pytest.raises(ServiceUnavailableAPIError):
+        service.get_predictions("run-1")
+
+
 def test_list_runs_paginates_in_memory(store: SQLiteRunStore) -> None:
     """list_runs slices the matching runs by limit/offset and reports the true total."""
     for i in range(5):
@@ -81,3 +88,20 @@ def test_delete_run_removes_the_run(store: SQLiteRunStore) -> None:
 
     with pytest.raises(RunNotFoundInStoreError):
         service.get_run("run-a")
+
+
+def test_get_predictions_returns_the_runs_prediction_records(store: SQLiteRunStore) -> None:
+    """get_predictions returns every prediction persisted with the run."""
+    store.save_run(make_result("run-a"))
+    service = RunService(run_store=store)
+
+    predictions = service.get_predictions("run-a")
+
+    assert {prediction.record_id for prediction in predictions} == {"rec-1", "rec-2"}
+
+
+def test_get_predictions_raises_for_unknown_id(store: SQLiteRunStore) -> None:
+    """get_predictions raises RunNotFoundInStoreError for an unknown run id."""
+    service = RunService(run_store=store)
+    with pytest.raises(RunNotFoundInStoreError):
+        service.get_predictions("does-not-exist")

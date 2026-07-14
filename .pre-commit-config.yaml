@@ -7,6 +7,11 @@ repos:
       - id: check-yaml
       - id: check-toml
       - id: check-added-large-files
+        # demo/ holds Phase 13's deliberately-bundled Demo Mode sample data
+        # (SQLite db + rendered HTML reports, regenerated via
+        # scripts/seed_demo_data.py); frontend/package-lock.json is a normal,
+        # expected-to-be-large npm lockfile. Neither is an accidental commit.
+        exclude: ^(demo/|frontend/package-lock\.json$)
       - id: check-merge-conflict
       - id: mixed-line-ending
 

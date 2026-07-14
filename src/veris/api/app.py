@@ -31,9 +31,11 @@ from veris.api.middleware import (
 from veris.api.routers import api_router
 from veris.cache import create_default_cache
 from veris.evaluation.runner import EvaluationRunner
+from veris.golden_dataset import create_default_dataset_loader
 from veris.notifications import create_default_dispatcher
 from veris.notifications.config import NotificationConfig
 from veris.pipeline import PipelineConfig, create_default_evaluation_pipeline
+from veris.prompts import create_default_prompt_loader
 from veris.reporting.builder import ReportBuilder
 from veris.storage import create_default_run_store
 from veris.storage.sqlite import SQLiteRunStore
@@ -49,6 +51,8 @@ _TAGS_METADATA = [
     {"name": "notifications", "description": "Test the notification platform."},
     {"name": "pipeline", "description": "Trigger the full CI/CD evaluation pipeline."},
     {"name": "config", "description": "Inspect sanitized runtime configuration."},
+    {"name": "prompts", "description": "Browse versioned prompts."},
+    {"name": "datasets", "description": "Browse the golden dataset."},
     {"name": "observability", "description": "Prometheus metrics."},
 ]
 
@@ -135,6 +139,8 @@ def _configure_state(app: FastAPI, settings: APISettings) -> None:
     app.state.metrics_registry = metrics_registry
     app.state.metrics = create_metrics(metrics_registry)
     app.state.cache = create_default_cache()
+    app.state.prompt_loader = create_default_prompt_loader()
+    app.state.dataset_loader = create_default_dataset_loader()
 
 
 def _configure_middleware(app: FastAPI, settings: APISettings) -> None:

@@ -1,4 +1,4 @@
-.PHONY: help install lint format typecheck test check clean docker-build docker-up docker-down serve worker cli-version cli-doctor
+.PHONY: help install lint format typecheck test check clean docker-build docker-up docker-down serve worker cli-version cli-doctor demo-seed demo frontend-install frontend-dev
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "%-16s %s\n", $$1, $$2}'
@@ -46,3 +46,16 @@ cli-version: ## Print release/build metadata
 
 cli-doctor: ## Run runtime diagnostics
 	uv run veris doctor
+
+demo-seed: ## Generate demo/veris.db + demo/reports (mock provider, no API key)
+	uv run python scripts/seed_demo_data.py
+
+demo: ## Seed demo data (if missing) and serve the API against it
+	@test -f demo/veris.db || $(MAKE) demo-seed
+	VERIS_STORAGE_DATABASE_URL=sqlite:///demo/veris.db VERIS_API_REPORTS_OUTPUT_DIR=demo/reports uv run veris serve
+
+frontend-install: ## Install frontend dependencies
+	cd frontend && npm install
+
+frontend-dev: ## Run Veris Studio in demo mode against the local API
+	cd frontend && NEXT_PUBLIC_DEMO_MODE=true npm run dev

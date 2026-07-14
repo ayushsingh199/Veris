@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 
 from veris.api.exceptions.api_exceptions import ServiceUnavailableAPIError
+from veris.evaluation.models import PredictionRecord
 from veris.regression.models import RunMetadata
 from veris.storage.run_store import RunStore
 
@@ -63,6 +64,21 @@ class RunService:
             RunNotFoundInStoreError: If no run with that id has been persisted.
         """
         return self._require_store().get_run_metadata(run_id)
+
+    def get_predictions(self, run_id: str) -> list[PredictionRecord]:
+        """Retrieve every per-record prediction persisted with a run.
+
+        Args:
+            run_id: The run identifier to look up.
+
+        Returns:
+            The run's `PredictionRecord` list, in the order they were persisted.
+
+        Raises:
+            ServiceUnavailableAPIError: If no `RunStore` is configured.
+            RunNotFoundInStoreError: If no run with that id has been persisted.
+        """
+        return self._require_store().get_run(run_id).predictions
 
     def delete_run(self, run_id: str) -> None:
         """Delete a run and everything that belongs to it.

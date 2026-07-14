@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from veris.api.dependencies.services import get_run_service
 from veris.api.exceptions.api_exceptions import ServiceUnavailableAPIError
 from veris.api.services.run_service import RunService
+from veris.evaluation.models import PredictionRecord
 from veris.regression.models import RunMetadata
 from veris.storage.exceptions import RunNotFoundInStoreError
 
@@ -60,6 +61,24 @@ class _FakeRunService(RunService):
         if run_id not in {r.run_id for r in self._runs}:
             raise RunNotFoundInStoreError(f"no such run {run_id!r}")
         self.deleted_ids.append(run_id)
+
+    def get_predictions(self, run_id: str) -> list[PredictionRecord]:
+        if run_id not in {r.run_id for r in self._runs}:
+            raise RunNotFoundInStoreError(f"no such run {run_id!r}")
+        return [
+            PredictionRecord(
+                record_id="rec-1",
+                input={"text": "hello"},
+                expected_output={"label": "a"},
+                actual_output={"label": "a"},
+                latency_ms=42.0,
+                input_tokens=10,
+                output_tokens=5,
+                total_tokens=15,
+                estimated_cost=0.001,
+                timestamp=datetime.now(UTC),
+            )
+        ]
 
 
 @pytest.fixture
@@ -143,3 +162,25 @@ def test_list_runs_503_when_storage_not_configured(app: FastAPI, client: TestCli
     response = client.get("/api/v1/runs")
     assert response.status_code == 503
     assert response.json()["error_code"] == "service_unavailable"
+
+
+def test_get_run_predictions_returns_every_record(
+    app: FastAPI, client: TestClient, fake_run_service: _FakeRunService
+) -> None:
+    """GET /runs/{run_id}/predictions returns the run's per-record predictions."""
+    _override(app, fake_run_service)
+    response = client.get("/api/v1/runs/run-1/predictions")
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body) == 1
+    assert body[0]["record_id"] == "rec-1"
+    assert body[0]["actual_output"] == {"label": "a"}
+
+
+def test_get_run_predictions_404_when_missing(
+    app: FastAPI, client: TestClient, fake_run_service: _FakeRunService
+) -> None:
+    """GET /runs/{run_id}/predictions 404s for an unknown run id."""
+    _override(app, fake_run_service)
+    response = client.get("/api/v1/runs/does-not-exist/predictions")
+    assert response.status_code == 404

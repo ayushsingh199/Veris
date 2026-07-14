@@ -1,6 +1,6 @@
 # Veris Architecture
 
-Diagrams covering the system as of Phase 12. Rendered natively by GitHub —
+Diagrams covering the system as of Phase 13. Rendered natively by GitHub —
 no external tooling required.
 
 1. [Overall Architecture](overall-architecture.md) — how the eleven subsystems (`prompts`, `golden_dataset`, `llm`, `evaluation`, `regression`, `storage`, `reporting`, `notifications`, `pipeline`, `api`) fit together, phase by phase.
@@ -14,3 +14,4 @@ no external tooling required.
 9. [CI/CD Integration and SCM Platform](pipeline-platform.md) — the pipeline flow, SCM abstraction, GitHub workflow, and PR lifecycle.
 10. [FastAPI Service Layer and REST API](api-platform.md) — the API architecture, HTTP request lifecycle, dependency injection, and middleware pipeline.
 11. [Production Deployment and Operations Platform](deployment-platform.md) — the Docker Compose topology, the background job system, caching, and startup/graceful-shutdown lifecycle.
+12. [Veris Studio Frontend](frontend-platform.md) — the Next.js layered architecture, the API client layer, the design system, and why it's scalable.

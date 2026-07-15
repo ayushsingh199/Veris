@@ -1,0 +1,64 @@
+# Render Blueprint for the Veris backend (veris.api).
+#
+# Deploys the existing root Dockerfile as a single web service — no new
+# infrastructure beyond what docker-compose.yml already describes for local
+# use. The frontend (frontend/) is not declared here; it is intended to be
+# deployed separately on Vercel (see README's "Quickstart" / deployment
+# docs), pointed at this service's public URL via NEXT_PUBLIC_API_BASE_URL.
+#
+# Background jobs (`veris worker`) and Redis caching from docker-compose.yml
+# are intentionally not included below — they're optional (Cache and the job
+# queue both degrade gracefully without them; see veris.cache/veris.jobs).
+# Add a second `worker` service plus a Render Redis instance later if
+# background job processing is needed in production.
+#
+# After connecting this repo as a Blueprint, Render prompts for every
+# envVar below marked `sync: false` — fill those in via the dashboard
+# before the first deploy.
+
+services:
+  - type: web
+    name: veris-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: starter
+    region: oregon
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    disk:
+      name: veris-data
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: VERIS_ENVIRONMENT
+        value: production
+      - key: VERIS_LOG_LEVEL
+        value: INFO
+      - key: VERIS_LOG_FORMAT
+        value: json
+      - key: VERIS_STORAGE_DATABASE_URL
+        value: sqlite:////app/data/veris.db
+      - key: VERIS_API_REPORTS_OUTPUT_DIR
+        value: /app/data/reports
+      - key: VERIS_CACHE_BACKEND
+        value: memory
+      - key: VERIS_LLM_PROVIDER
+        value: mock
+      # Set to "openai" (or another registered provider) and provide
+      # OPENAI_API_KEY below once you're ready to evaluate against a real
+      # model. "mock" requires no key and is what Demo Mode runs on.
+      - key: VERIS_API_AUTH_MODE
+        value: api_key
+      # JSON array of accepted API keys, e.g. ["a-long-random-string"].
+      # Required because auth_mode is "api_key" above.
+      - key: VERIS_API_API_KEYS
+        sync: false
+      # JSON array of allowed frontend origins, e.g.
+      # ["https://your-app.vercel.app"]. Required for the Studio frontend
+      # (a different origin) to be able to call this API from a browser.
+      - key: VERIS_API_CORS_ALLOW_ORIGINS
+        sync: false
+      # Only required if VERIS_LLM_PROVIDER is set to "openai" above.
+      - key: OPENAI_API_KEY
+        sync: false

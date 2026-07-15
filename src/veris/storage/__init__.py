@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from veris.storage.config import StorageSettings
+from veris.storage.config import StorageSettings, detect_cloud_provider, resolve_database_url
 from veris.storage.database import Database
 from veris.storage.exceptions import (
     ComparisonNotFoundInStoreError,
@@ -42,8 +42,10 @@ __all__ = [
     "StorageError",
     "StorageSettings",
     "create_default_run_store",
+    "detect_cloud_provider",
     "export_run_to_csv",
     "export_run_to_json",
+    "resolve_database_url",
 ]
 
 
@@ -54,8 +56,10 @@ def create_default_run_store(database_url: str | None = None) -> SQLiteRunStore:
 
     Args:
         database_url: A SQLAlchemy database URL. Defaults to
-            `StorageSettings().database_url` (a local `./veris.db` SQLite
-            file unless overridden by `VERIS_STORAGE_DATABASE_URL`).
+            `StorageSettings().database_url` — an explicit
+            `VERIS_STORAGE_DATABASE_URL` if set, otherwise
+            `resolve_database_url()`'s cloud-aware default (see
+            `veris.storage.config`).
 
     Returns:
         A `SQLiteRunStore` backed by a schema-ready database.

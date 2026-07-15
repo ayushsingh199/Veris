@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from veris.storage.config import detect_cloud_provider, resolve_database_url
 from veris.storage.exceptions import StorageError
 from veris.storage.orm.base import Base
 
@@ -41,25 +42,32 @@ class Database:
     coarse-grained lock is the simplest correct fix for both cases.
     """
 
-    def __init__(self, database_url: str = "sqlite:///./veris.db") -> None:
+    def __init__(self, database_url: str | None = None) -> None:
         """Initialize the database connection.
 
         Args:
-            database_url: A SQLAlchemy database URL. A bare `postgres://`
-                scheme (as Render/Heroku-style platforms inject it) is
-                normalized to `postgresql://`, which SQLAlchemy requires.
-                For a file-based (non-`:memory:`) SQLite URL, the parent
-                directory is created if missing, and the URL is
-                transparently redirected to the system temp directory if
-                that location turns out not to be writable (e.g. a
-                platform-mounted disk attached with unexpected ownership) —
-                logged loudly either way, never silent. In-memory SQLite
-                URLs (containing ':memory:') are automatically configured
-                with a `StaticPool` so a single connection is shared across
+            database_url: A SQLAlchemy database URL. Defaults to
+                `resolve_database_url()` (see `veris.storage.config`) when
+                omitted — the platform `DATABASE_URL` if set, a
+                temp-directory SQLite file on a detected Render/Railway
+                deployment, or a local `./veris.db` file otherwise. A bare
+                `postgres://` scheme (as Render/Heroku-style platforms
+                inject it) is normalized to `postgresql://`, which
+                SQLAlchemy requires. For a file-based (non-`:memory:`)
+                SQLite URL, the parent directory is created if missing and
+                its write permission is verified; the URL is transparently
+                redirected to the system temp directory if that location
+                turns out not to be writable (e.g. a platform-mounted disk
+                attached with unexpected ownership, or a non-writable
+                current working directory) — logged loudly either way,
+                never silent. In-memory SQLite URLs (containing
+                ':memory:') are automatically configured with a
+                `StaticPool` so a single connection is shared across
                 threads, which is required for in-memory databases to be
                 visible outside the connection that created them.
         """
-        resolved_url = _normalize_database_url(database_url)
+        raw_url = database_url if database_url is not None else resolve_database_url()
+        resolved_url = _normalize_database_url(raw_url)
         is_memory_sqlite = resolved_url.startswith("sqlite") and ":memory:" in resolved_url
         if resolved_url.startswith("sqlite") and not is_memory_sqlite:
             resolved_url = _ensure_sqlite_directory_writable(resolved_url)
@@ -79,7 +87,16 @@ class Database:
 
         self._session_factory = sessionmaker(bind=self._engine, expire_on_commit=False)
         self._lock = threading.Lock()
-        _LOGGER.info("Initialized database: url=%s", resolved_url)
+        _LOGGER.info(
+            "Initialized database: url=%s backend=%s detected_environment=%s",
+            resolved_url,
+            (
+                "sqlite"
+                if resolved_url.startswith("sqlite")
+                else "postgresql" if resolved_url.startswith("postgresql") else "other"
+            ),
+            detect_cloud_provider() or "local",
+        )
 
     def create_schema(self) -> None:
         """Create every table that doesn't already exist.
@@ -170,10 +187,19 @@ def _ensure_sqlite_directory_writable(database_url: str) -> str:
     it yet; SQLite raises an opaque `unable to open database file` instead
     of creating it). If the directory exists but genuinely can't be
     written to (e.g. a platform-managed disk mounted with unexpected
-    ownership), the URL is redirected to the system temp directory instead
-    of failing outright — logged loudly, never silently. Any other
-    filesystem failure (disk full, invalid path, ...) is not this
-    function's problem to hide: it propagates immediately.
+    ownership, or a non-writable current working directory when the URL is
+    a relative path like the local default `./veris.db`), the URL is
+    redirected to the system temp directory instead of failing outright —
+    logged loudly, never silently. Any other filesystem failure (disk
+    full, invalid path, ...) is not this function's problem to hide: it
+    propagates immediately.
+
+    A relative path's parent is always resolved to an absolute directory
+    before being checked — `./veris.db`'s parent is the current working
+    directory, which is not guaranteed to be writable just because it
+    exists (e.g. `/app` in this project's own Docker image, owned by
+    root); every path is verified the same way regardless of whether it
+    started out relative or absolute.
 
     Args:
         database_url: A `sqlite://`-scheme URL that is not `:memory:`.
@@ -189,18 +215,26 @@ def _ensure_sqlite_directory_writable(database_url: str) -> str:
 
     db_path = Path(db_path_str)
     parent = db_path.parent
-    if str(parent) in ("", "."):
-        return database_url
+    resolved_parent = parent.resolve()
+    directory_already_existed = resolved_parent.is_dir()
 
     try:
         parent.mkdir(parents=True, exist_ok=True)
     except PermissionError as exc:
-        return _redirect_to_temp_dir(db_path, parent, exc)
+        return _redirect_to_temp_dir(db_path, resolved_parent, exc)
 
-    if not os.access(parent, os.W_OK):
+    if not os.access(resolved_parent, os.W_OK):
         return _redirect_to_temp_dir(
-            db_path, parent, PermissionError(f"{parent} exists but is not writable")
+            db_path,
+            resolved_parent,
+            PermissionError(f"{resolved_parent} exists but is not writable"),
         )
+
+    _LOGGER.info(
+        "SQLite directory ready: path=%s directory_created=%s write_permission_verified=True",
+        resolved_parent,
+        not directory_already_existed,
+    )
     return database_url
 
 

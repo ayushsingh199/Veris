@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -10,7 +11,11 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from tests.storage.conftest import make_result
-from veris.storage.database import Database
+from veris.storage.database import (
+    Database,
+    _ensure_sqlite_directory_writable,
+    _normalize_database_url,
+)
 from veris.storage.exceptions import StorageError
 from veris.storage.orm.runs import MetricRow, RunRow
 from veris.storage.sqlite import SQLiteRunStore
@@ -140,3 +145,112 @@ def test_dispose_releases_the_engines_connection_pool(database: Database) -> Non
 def test_sqlite_run_store_exposes_its_database(database: Database, store: SQLiteRunStore) -> None:
     """`SQLiteRunStore.database` returns the exact Database it was constructed with."""
     assert store.database is database
+
+
+def test_normalize_database_url_rewrites_legacy_postgres_scheme() -> None:
+    """A bare `postgres://` URL (Render/Heroku's convention) is rewritten to `postgresql://`."""
+    assert (
+        _normalize_database_url("postgres://user:pass@host/db") == "postgresql://user:pass@host/db"
+    )
+
+
+def test_normalize_database_url_leaves_other_schemes_unchanged() -> None:
+    """A URL that isn't the legacy postgres:// scheme passes through untouched."""
+    assert (
+        _normalize_database_url("postgresql://user:pass@host/db")
+        == "postgresql://user:pass@host/db"
+    )
+    assert _normalize_database_url("sqlite:///./veris.db") == "sqlite:///./veris.db"
+
+
+def test_database_init_normalizes_legacy_postgres_scheme() -> None:
+    """Database(...) applies the postgres:// -> postgresql:// rewrite before create_engine()."""
+    with (
+        patch("veris.storage.database.create_engine") as mock_create_engine,
+        patch("veris.storage.database.event.listen"),
+    ):
+        Database("postgres://user:pass@localhost/veris")
+
+    mock_create_engine.assert_called_once_with("postgresql://user:pass@localhost/veris")
+
+
+def test_database_init_creates_missing_parent_directories(tmp_path: Path) -> None:
+    """A SQLite URL pointing at a not-yet-existing nested directory works out of the box.
+
+    Reproduces the exact Render failure this guards against: a fresh
+    deployment target (a newly attached disk, an unset data directory)
+    where the configured directory doesn't exist yet.
+    """
+    db_file = tmp_path / "does" / "not" / "exist" / "veris.db"
+    assert not db_file.parent.exists()
+
+    database = Database(f"sqlite:///{db_file}")
+    database.create_schema()
+
+    assert db_file.parent.is_dir()
+    assert db_file.exists()
+
+
+def test_ensure_sqlite_directory_writable_creates_missing_directory(tmp_path: Path) -> None:
+    """A missing directory is created, and the URL is returned unchanged."""
+    db_file = tmp_path / "nested" / "veris.db"
+    url = f"sqlite:///{db_file}"
+
+    result = _ensure_sqlite_directory_writable(url)
+
+    assert result == url
+    assert db_file.parent.is_dir()
+
+
+def test_ensure_sqlite_directory_writable_handles_urls_with_no_database_component() -> None:
+    """A sqlite URL without a path component (degenerate, but not our problem) passes through."""
+    url = "sqlite://"
+    assert _ensure_sqlite_directory_writable(url) == url
+
+
+def test_ensure_sqlite_directory_writable_leaves_relative_paths_alone(tmp_path: Path) -> None:
+    """A relative sqlite URL (parent resolves to '.') is never touched."""
+    result = _ensure_sqlite_directory_writable("sqlite:///./veris.db")
+    assert result == "sqlite:///./veris.db"
+
+
+def test_ensure_sqlite_directory_writable_redirects_when_mkdir_denied(tmp_path: Path) -> None:
+    """A PermissionError creating the directory redirects to the system temp dir, not a crash."""
+    db_file = tmp_path / "unwritable" / "veris.db"
+    url = f"sqlite:///{db_file}"
+
+    with patch("veris.storage.database.Path.mkdir", side_effect=PermissionError("denied")):
+        result = _ensure_sqlite_directory_writable(url)
+
+    assert result.startswith("sqlite:///")
+    assert result.endswith("/veris.db")
+    assert "unwritable" not in result
+
+
+def test_ensure_sqlite_directory_writable_redirects_when_directory_not_writable(
+    tmp_path: Path,
+) -> None:
+    """An existing-but-unwritable directory (e.g. a mis-owned platform disk) redirects too."""
+    existing_dir = tmp_path / "readonly"
+    existing_dir.mkdir()
+    db_file = existing_dir / "veris.db"
+    url = f"sqlite:///{db_file}"
+
+    with patch("veris.storage.database.os.access", return_value=False):
+        result = _ensure_sqlite_directory_writable(url)
+
+    assert result.startswith("sqlite:///")
+    assert result.endswith("/veris.db")
+    assert "readonly" not in result
+
+
+def test_database_init_falls_back_to_temp_dir_when_directory_unwritable(tmp_path: Path) -> None:
+    """Database(...) itself falls back rather than raising when its directory is unwritable."""
+    unwritable_dir = tmp_path / "locked"
+    db_file = unwritable_dir / "veris.db"
+
+    with patch("veris.storage.database.os.access", return_value=False):
+        database = Database(f"sqlite:///{db_file}")
+
+    assert "locked" not in database._database_url
+    database.create_schema()
